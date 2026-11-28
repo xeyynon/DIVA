@@ -69,8 +69,13 @@ export type WorkflowView = { batchId: string; status: BatchStatus; votes: { offi
 export type AuditEntry = { at: string; actorId: string; action: string; stage: string; reason?: string; ruleVersion?: number };
 
 // ---------- issuance :4003 ----------
-// GET  /certificates?batchId=     any signed-in role           -> CertificateView[]
-// GET  /certificates/:number/pdf  public (PDF carries a QR to the verify page)
+// GET  /certificates?batchId=     signed in -> CertificateView[]; scoped to the caller: CENTRE only its own centreId's
+//        batches, DISTRICT_OFFICER only its own district's, STATE_OFFICER and QUALITY_REVIEWER all; otherwise 403
+// GET  /certificates/:number/pdf?t=<downloadToken>   no login, but 404 unless t matches that certificate's token.
+//        The token is random (>= 128 bits), created at issue time, compared in constant time, and sent only inside the
+//        candidate's WhatsApp/SMS link, so walking certificate numbers yields nothing. The PDF carries a QR to the verify page.
+//        Link in the message: `${PUBLIC_WEB_URL}/api/issuance/certificates/<number>/pdf?t=<token>`
+//        QR target:           `${PUBLIC_WEB_URL}/verify/<number>`      (env PUBLIC_WEB_URL, default http://localhost:5173)
 // POST /certificates/:certificateId/cancel   STATE_OFFICER { reason }            -> CertificateView
 // POST /certificates/:certificateId/replace  STATE_OFFICER { fullName?, reason } -> CertificateView (the new one)
 // GET  /.well-known/jwks.json     public: the Ed25519 public key (verification also gets it via env, so it never depends on issuance being up)
@@ -93,7 +98,9 @@ export type CertificateView = {
 // POST /partner/verify            x-api-key  { numbers: string[] } (<= 1000)  -> { results: VerifyResult[] } (one per number, same order)
 //        429 + Retry-After per API key (token bucket in Redis); other keys unaffected
 // Partner webhooks (cancel/replace of a number that partner checked): POST <partner url>
-//        headers x-diva-signature, x-diva-timestamp; body PartnerWebhook; retried with backoff until 2xx
+//        headers x-diva-signature, x-diva-timestamp; body PartnerWebhook; retried with backoff until 2xx:
+//        300 attempts, delays doubling from 2 s and capped at 5 min (about 24 h in all). Every notice is a row in
+//        verification's webhook delivery table (PENDING | DELIVERED | FAILED); a FAILED row is kept and can be re-queued.
 export type VerifyResult = {
   certificateNumber: string;
   // INVALID = a record exists but its stored signature does not verify: tell the viewer not to trust it.
