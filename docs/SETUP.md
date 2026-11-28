@@ -141,7 +141,7 @@ npm run test:integration
 
 - These tests use their own databases (`diva_platform`, `diva_bw`, `diva_iv`) and Redis indexes, not the demo data in `diva`. **They empty tables and keys there.**
 - **Run only one test run at a time** against the same Postgres and Redis: runs share those databases and interfere.
-- The delivery crash-recovery test (scenarios 4 and 5) was not stable on 28 November.
+- The delivery tests were unstable earlier on 28 November; after a fix they passed twice in a row on `main`.
 
 `npm run test:scenarios` runs tests against the running Docker stack. **It stops and kills its services**, so do not run it during a demonstration.
 
@@ -190,6 +190,7 @@ All on 28 November 2026, on the team's Windows machines. **Not checked: macOS, L
 |---|---|
 | Fresh clone from GitHub, `docker compose up -d --build` (host ports changed to avoid a clash) | all services healthy after 89 s with cached images; main path run by script: 68 certificates, 68 messages, masked public check, cancel, one signed webhook |
 | `npm run up` on `main`, main path by hand through the web app's `/api` addresses | passed, including checks answering with identity, batch, workflow and issuance stopped |
+| The same path in a real browser on the Docker stack | passed from sign-in to the public check; the outage and the Cancel button were not part of it |
 | The sample sheet counts in section 3 | computed with the repository's own parser and rules |
 | Fresh local clone of `main` (`d448675`): `npm ci`, `npm run typecheck`, `npm run gen-keys`, `npm test`, `docker compose config` (Windows 11, Node 20.20.2) | all succeeded; 224 tests passed, 59 that need a database were skipped |
 | The shell walkthrough in section 4, and section 6 | written from the code; **not run as written** |
