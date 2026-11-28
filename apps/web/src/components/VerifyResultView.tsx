@@ -77,7 +77,7 @@ export function VerifyResultView({ result }: { result: VerifyResult }) {
   const showFacts = result.status !== 'NOT_FOUND' && result.status !== 'INVALID';
 
   return (
-    <div className="card result">
+    <div className="sheet">
       <p className={`status status-${status.tone}`}>
         <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           {status.shape}
@@ -102,7 +102,7 @@ export function VerifyResultView({ result }: { result: VerifyResult }) {
         {showFacts && (
           <>
             <dt>Holder (partly hidden)</dt>
-            <dd>{result.holderNameMasked ?? '—'}</dd>
+            <dd className="holder">{result.holderNameMasked ?? '—'}</dd>
             <dt>Course</dt>
             <dd>{result.courseName ?? '—'}</dd>
             <dt>Issued</dt>
