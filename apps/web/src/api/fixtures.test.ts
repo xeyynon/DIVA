@@ -32,6 +32,6 @@ describe('sample data', () => {
   });
 
   it('refuses writes instead of pretending they happened', async () => {
-    await expect(api.submitBatch('sample-batch-submitted')).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(api.submitBatch('sample-batch-submitted')).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });

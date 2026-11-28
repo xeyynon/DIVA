@@ -51,7 +51,7 @@ describe('failures', () => {
   it('keeps the contract code, message and row errors', async () => {
     const details = [{ row: 3, field: 'marks', message: 'must be a number' }];
     const { api } = setup(json({ error: { code: 'VALIDATION_FAILED', message: 'Nothing was saved.', details } }, 422));
-    await expect(api.myBatches()).rejects.toMatchObject({ status: 422, code: 'VALIDATION_FAILED', message: 'Nothing was saved.', details });
+    await expect(api.batches()).rejects.toMatchObject({ status: 422, code: 'VALIDATION_FAILED', message: 'Nothing was saved.', details });
   });
 
   it('calls a proxy error page "unavailable"', async () => {
