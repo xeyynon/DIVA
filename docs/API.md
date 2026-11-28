@@ -2,7 +2,7 @@
 
 This page covers the **public** API (anyone, no login), the **partner** API (API key) and the **internal** APIs that the web app uses (signed-in staff). The source of truth is [`packages/contracts/src/http.ts`](../packages/contracts/src/http.ts) and [`packages/contracts/src/config.ts`](../packages/contracts/src/config.ts). If this page and the code disagree, the code is right.
 
-> **Status:** written from the contract, plus the planned demo users, partner keys and webhook secrets. The endpoints are still being built and none of the examples has been run against a live service; the example responses are illustrations. See the requirements note in the [README](../README.md#1-requirements-note) for what is merged and tested. Values marked **TBD** have not been fixed yet.
+> **Status:** written from the contract, plus the planned demo users, partner keys, webhook secrets, rate limit and retry values. The endpoints are still being built and none of the examples has been run against a live service; the example responses are illustrations. See the requirements note in the [README](../README.md#1-requirements-note) for what is merged and tested.
 
 Events between services are documented separately in [EVENTS.md](EVENTS.md).
 
@@ -34,7 +34,8 @@ The curl examples use bash quoting. In Windows PowerShell, call `curl.exe` (not 
 
 ### Requests and responses
 - Bodies are JSON (`content-type: application/json`), except the CSV upload, which is `multipart/form-data`.
-- **Correlation id:** send `x-correlation-id: <any string>` to follow one request through every service's logs and the events it causes.- **Health:** every service answers `GET /health` with
+- **Correlation id:** send `x-correlation-id` to follow one request through every service's logs and the events it causes. It may be 1–128 characters from letters, digits and `_ . : -`. If it is missing or does not fit, the service creates one. The response carries the id in the same header.
+- **Size limit:** a JSON body may be at most 1 MB.- **Health:** every service answers `GET /health` with
   ```json
   { "status": "ok", "service": "verification", "db": "ok", "redis": "ok" }
   ```
@@ -53,8 +54,8 @@ Every error, from every service, has the same shape:
 | 403 | `FORBIDDEN` | wrong role, wrong district, not your workflow step, or a delegation that has ended |
 | 404 | `NOT_FOUND` | the resource does not exist |
 | 409 | `CONFLICT` | already decided, already voted, or the batch is not in the right state |
-| 413 | `TOO_MANY_ITEMS` | more than 1,000 numbers in one partner request |
-| 422 | `VALIDATION_FAILED` | the body or file is invalid. For CSV uploads, `details` lists every bad row (see [6.2](#62-batch-4001)) |
+| 413 | `TOO_MANY_ITEMS` | more than 1,000 numbers in one partner request, or a JSON body over 1 MB |
+| 422 | `VALIDATION_FAILED` | the body or file is invalid, including JSON that cannot be read. `details` lists the bad fields as `{ field, message }`; for CSV uploads it lists every bad row (see [6.2](#62-batch-4001)) |
 | 429 | `RATE_LIMITED` | the partner key has used up its rate limit; wait for `Retry-After` seconds |
 | 503 | `UNAVAILABLE` | the service cannot answer right now; try again later |
 
@@ -134,6 +135,7 @@ curl -s http://localhost:4004/verify/DIVA-2026-000123
 | `CANCELLED` | was issued, has been cancelled; do not accept it |
 | `REPLACED` | superseded by a corrected certificate; `replacedBy` gives the new number |
 | `NOT_FOUND` | no certificate has this number |
+| `INVALID` | a record exists, but its signature does not check out; **do not trust it** |
 
 This response never contains the holder's full name, phone number or marks, only the masked name.
 
@@ -173,11 +175,11 @@ curl -s -X POST http://localhost:4004/partner/verify \
 ### Rate limits
 Each API key has its own token bucket, kept in Redis. One partner hitting its limit does not slow down any other partner.
 
-| | Value |
+| | Default |
 |---|---|
-| Bucket size | **TBD** |
-| Refill rate | **TBD** |
-| Cost | **TBD** |
+| Bucket size (burst) | 20 requests |
+| Refill rate | 10 requests per second |
+| Cost | 1 per request, however many numbers it holds |
 
 When the bucket is empty, the answer is `429 RATE_LIMITED` with a `Retry-After` header giving the whole seconds to wait:
 
@@ -194,7 +196,7 @@ Wait at least that long before retrying. Retrying sooner gets another 429.
 
 ## 5. Partner webhooks and signatures
 
-When a certificate that **your key has checked** is cancelled or replaced, DIVA sends a webhook to your registered URL. If your endpoint is down, DIVA keeps retrying with backoff until it answers with a 2xx, so a notice is not lost while you are offline.
+When a certificate that **your key has checked** is cancelled or replaced, DIVA sends a webhook to your registered URL. If your endpoint does not answer with a 2xx, DIVA retries with backoff (see [Retries](#retries)).
 
 Your webhook URL and secret are set up together with your API key. In this build they come from the seed data; the demo secrets are `test-webhook-secret-a` and `test-webhook-secret-b`.
 
@@ -221,8 +223,12 @@ x-diva-signature: sha256=5c8f...e1
 
 | | Value |
 |---|---|
-| Attempts | **TBD** |
-| Backoff | **TBD** |
+| Attempts | 8 in total; the first is sent at once |
+| Wait before each retry | 2, 4, 8, 16, 32, 64, 128 seconds (never more than 5 minutes) |
+| Timeout per attempt | 5 seconds |
+| Success | any 2xx |
+
+All eight attempts fall within about five minutes. Treat webhooks as a prompt, not as your only record: after a longer outage, check your numbers again with `POST /partner/verify`.
 
 ### Checking the signature
 
