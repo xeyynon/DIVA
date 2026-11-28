@@ -28,6 +28,12 @@ describe('colour tokens', () => {
     ['on-action', 'action'],
     ['on-action', 'action-hover'],
     ['danger-text', 'surface'],
+    ['text', 'paper'],
+    ['text-muted', 'paper'],
+    ['ok-text', 'paper'],
+    ['warn-text', 'paper'],
+    ['danger-text', 'paper'],
+    ['action', 'paper'],
     ['ok-text', 'surface'],
     ['warn-text', 'surface'],
   ])('%s on %s is at least 4.5:1', (fg, bg) => {

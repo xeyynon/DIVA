@@ -2,21 +2,22 @@
 :root {
   color-scheme: light;
 
-  --bg: #f3f3f1;
+  --bg: #f4f7fc;
   --surface: #ffffff;
-  --text: #1c1c1e;
-  --text-muted: #55555a;
-  --line: #dadad6;
-  --field-line: #7c7c80;
-  --action: #1b4b8f;
-  --action-hover: #143a70;
+  --text: #0f1b33;
+  --text-muted: #4a5670;
+  --line: #d7deea;
+  --field-line: #6f7b93;
+  --action: #1450c8;
+  --action-hover: #0e3c9a;
   --on-action: #ffffff;
   --danger-text: #9b1c1c;
+  --paper: #ffffff;
+  --seal-line: #b9c8ee;
   --ok-text: #1a6b43;
   --warn-text: #7a4f01;
 
-  /* a records tool: tight corners */
-  --radius: 4px;
+  --radius: 8px;
 
   --page-width: 1040px;
   /* lines the full-width bars up with the page column */
@@ -27,6 +28,7 @@
   --text-l: 1.125rem;
   --text-xl: 1.5rem;
   --text-2xl: 2rem;
+  --text-hero: clamp(2.25rem, 1.2rem + 3.6vw, 3.75rem);
 
   --space-1: 4px;
   --space-2: 8px;

@@ -53,7 +53,7 @@ describe('verify result', () => {
   });
 
   it('uses a dash for a missing fact', () => {
-    expect(render({ ...base, status: 'VALID' })).toContain('<dd>—</dd>');
+    expect(render({ ...base, status: 'VALID' })).toContain('>—</dd>');
   });
 
   it.each(['SUSPENDED', 'toString', undefined])('does not guess when the status is %s', (status) => {
