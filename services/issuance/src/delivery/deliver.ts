@@ -36,10 +36,14 @@ export async function deliverCertificate(deps: DeliveryDeps, certificateId: stri
       await db.update(certificates).set({ deliveryInflight: channel }).where(pending);
     },
     cert.deliveryInflight,
+    attempts >= maxAttempts,
   );
 
   if (!result.ok && attempts < maxAttempts) {
-    await db.update(certificates).set({ deliveryInflight: null, deliveryError: result.error }).where(pending);
+    await db
+      .update(certificates)
+      .set({ deliveryInflight: result.unresolved ?? null, deliveryError: result.error })
+      .where(pending);
     throw new RetryDelivery(result.error);
   }
 
