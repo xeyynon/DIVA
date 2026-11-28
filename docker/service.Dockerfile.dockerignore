@@ -1,0 +1,13 @@
+# Allow-list: nothing outside these reaches the image.
+*
+!package.json
+!package-lock.json
+!tsconfig.base.json
+!tsconfig.json
+!packages
+!services
+!apps
+!scripts
+!docker/healthcheck.mjs
+**/node_modules
+**/.env*

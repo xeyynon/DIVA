@@ -2,6 +2,7 @@
 //   npx tsx scripts/gen-keys.ts            keeps values that are already set
 //   npx tsx scripts/gen-keys.ts --force    replaces them: certificates signed with the old key stop verifying
 // Or write somewhere else: npx tsx scripts/gen-keys.ts --env path/to/file
+// --public-env path/to/file also writes the public key and the login secret (never the private key).
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -48,4 +49,12 @@ if (force || !current.JWT_SECRET || current.JWT_SECRET.startsWith('test-only-'))
 }
 
 if (written.length > 0) writeFileSync(envPath, text, { mode: 0o600 });
+
+const publicFlag = args.indexOf('--public-env');
+if (publicFlag >= 0) {
+  const final = parseEnv(text);
+  const lines = ['ISSUER_PUBLIC_JWK', 'JWT_SECRET'].map((name) => `${name}='${final[name]}'`);
+  writeFileSync(resolve(args[publicFlag + 1]!), `${lines.join('\n')}\n`, { mode: 0o600 });
+}
+
 console.log(written.length > 0 ? `wrote ${written.join(', ')} to ${envPath}` : `nothing to do: ${envPath} already has keys`);
