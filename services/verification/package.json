@@ -5,7 +5,7 @@
   "type": "module",
   "main": "src/index.ts",
   "types": "src/index.ts",
-  "scripts": {},
+  "scripts": { "start": "tsx src/index.ts", "seed": "tsx scripts/seed.ts", "rebuild": "tsx scripts/rebuild.ts", "requeue-webhooks": "tsx scripts/requeue-webhooks.ts", "test": "vitest run" },
   "dependencies": {
     "@diva/contracts": "*",
     "@diva/platform": "*",
