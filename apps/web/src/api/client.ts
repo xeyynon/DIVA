@@ -19,7 +19,8 @@ export interface Api {
   login(username: string, password: string): Promise<LoginResult>;
   courses(): Promise<Course[]>;
   uploadBatch(courseId: string, file: File): Promise<BatchView>;
-  myBatches(): Promise<BatchView[]>;
+  /** Every batch the signed-in user may see. */
+  batches(): Promise<BatchView[]>;
   batch(batchId: string): Promise<BatchView>;
   submitBatch(batchId: string): Promise<BatchView>;
   queue(): Promise<QueueItem[]>;
@@ -128,7 +129,7 @@ export function createHttpApi({ getToken, onSessionExpired, fetchFn }: HttpOptio
       form.append('file', file);
       return request('batch', '/batches', { form, timeoutMs: 60_000 });
     },
-    myBatches: () => request('batch', '/batches?mine=1'),
+    batches: () => request('batch', '/batches'),
     batch: (batchId) => request('batch', `/batches/${id(batchId)}`),
     submitBatch: (batchId) => request('batch', `/batches/${id(batchId)}/submit`, { post: true }),
     queue: () => request('workflow', '/queue'),

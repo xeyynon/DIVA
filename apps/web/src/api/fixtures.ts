@@ -98,7 +98,7 @@ function found<T>(value: T | undefined): T {
 
 export function createFixtureApi(getUser: () => JwtClaims | undefined): Api {
   const readOnly = async (): Promise<never> => {
-    throw new ApiError(409, 'CONFLICT', 'Sample data is read-only. Run the app against the services to change anything.');
+    throw new ApiError(403, 'FORBIDDEN', 'Sample data is read-only. Run the app against the services to change anything.');
   };
 
   return {
@@ -109,7 +109,7 @@ export function createFixtureApi(getUser: () => JwtClaims | undefined): Api {
     },
     courses: async () => COURSES,
     uploadBatch: readOnly,
-    myBatches: async () => BATCHES,
+    batches: async () => BATCHES,
     batch: async (batchId) => found(BATCHES.find((b) => b.batchId === batchId)),
     submitBatch: readOnly,
     queue: async () => {
