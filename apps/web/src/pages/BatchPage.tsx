@@ -4,6 +4,7 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import type { Decision } from '../api/client';
 import { approvedThisSubmission, eligibleCount, votesText } from '../batchText';
+import { ApprovalPath } from '../components/ApprovalPath';
 import { Certificates } from '../components/Certificates';
 import { DataTable } from '../components/DataTable';
 import { DecisionPanel } from '../components/DecisionPanel';
@@ -98,6 +99,7 @@ function decidedText(view: WorkflowView, action: Decision['action']) {
 }
 
 function Batch({ batchId, user }: { batchId: string; user: JwtClaims }) {
+  const home = ROLE_HOME[user.role];
   const officer = user.role === 'DISTRICT_OFFICER' || user.role === 'STATE_OFFICER';
   const stage = user.role === 'STATE_OFFICER' ? 'STATE' : 'DISTRICT';
   const batch = useRequest(`batch:${batchId}`, () => api.batch(batchId));
@@ -119,57 +121,67 @@ function Batch({ batchId, user }: { batchId: string; user: JwtClaims }) {
     requestAnimationFrame(() => notice.current?.focus());
   }
 
+  // The heading keeps the last loaded answers during a reload. A title that blinks would also pull focus
+  // away from the outcome notice.
+  const lastBatch = useRef<BatchView>(undefined);
+  const lastVotes = useRef<number>(undefined);
+  if (batch.data) lastBatch.current = batch.data;
+  if (!review.loading) lastVotes.current = review.data?.item?.stage === 'DISTRICT' ? review.data.item.votes : undefined;
+  const shown = lastBatch.current;
+  const course = courses.data?.find((c) => c.courseId === shown?.courseId)?.name;
+  const shownStatus = outcome?.status ?? shown?.status;
+
   return (
-    <>
+    <Page
+      title={course ?? 'Batch'}
+      intro={
+        <>
+          <p>
+            <Link to={home.path}>Back to {home.title.toLowerCase()}</Link>
+          </p>
+          {shown && shownStatus && (
+            <>
+              <p className="headline-state">
+                <StatusText status={shownStatus} />
+              </p>
+              <p className="lead">
+                Centre {shown.centreId}, {shown.district} district. Updated {formatMoment(shown.updatedAt)}.
+              </p>
+              <ApprovalPath status={shownStatus} votes={lastVotes.current} />
+            </>
+          )}
+        </>
+      }
+    >
       <p className="notice outcome" ref={notice} tabIndex={-1} role="status" hidden={!outcome}>
         {outcome?.message}
       </p>
       <Loaded request={batch} what="the batch">
         {(view) => {
           const status = outcome?.status ?? view.status;
-          const open = review.data?.item;
+          const centreActs = user.role === 'CENTRE' && (status === 'DRAFT' || status === 'RETURNED');
+          const officerActs = officer && status !== 'STATE_APPROVED';
           return (
             <>
-              <dl className="summary">
-                <div>
-                  <dt>Course</dt>
-                  <dd>{courses.data?.find((c) => c.courseId === view.courseId)?.name ?? view.courseId}</dd>
-                </div>
-                <div>
-                  <dt>Status</dt>
-                  <dd>
-                    <StatusText status={status} />
-                  </dd>
-                </div>
-                <div>
-                  <dt>Centre</dt>
-                  <dd>
-                    {view.centreId}, {view.district}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Updated</dt>
-                  <dd>{formatMoment(view.updatedAt)}</dd>
-                </div>
-              </dl>
               {(status === 'RETURNED' || status === 'REJECTED') && view.lastReason && (
                 <p className="notice">
                   <strong>Reason:</strong> {view.lastReason}
                 </p>
               )}
 
-              {user.role === 'CENTRE' && (status === 'DRAFT' || status === 'RETURNED') && (
+              <div className={centreActs || officerActs ? 'work work-split' : 'work'}>
+              <div className="work-side">
+              {centreActs && (
                 <SubmitBatch batch={view} onSubmitted={() => report('Submitted. District officers can now review it.', 'SUBMITTED')} />
               )}
 
-              {officer && status !== 'STATE_APPROVED' && (
+              {officerActs && (
                 <Loaded request={review} what="your queue">
                   {(data) =>
                     !data?.item ? (
                       <p className="notice">Nothing here is waiting for your decision.</p>
                     ) : (
                       <>
-                        {data.item.stage === 'DISTRICT' && <p className="votes">{votesText(data.item.votes)}</p>}
                         {data.voted ? (
                           <p className="notice">You approved this batch. It needs another officer.</p>
                         ) : (
@@ -184,10 +196,8 @@ function Batch({ batchId, user }: { batchId: string; user: JwtClaims }) {
                   }
                 </Loaded>
               )}
-              {!officer && status === 'SUBMITTED' && open === undefined && (
-                <p className="notice">District officers are reviewing this batch.</p>
-              )}
-
+              </div>
+              <div className="work-main">
               {status === 'STATE_APPROVED' && (
                 <Certificates
                   batchId={batchId}
@@ -209,11 +219,13 @@ function Batch({ batchId, user }: { batchId: string; user: JwtClaims }) {
               >
                 Refresh batch
               </button>
+              </div>
+              </div>
             </>
           );
         }}
       </Loaded>
-    </>
+    </Page>
   );
 }
 
@@ -221,13 +233,5 @@ export function BatchPage() {
   const { batchId } = useParams();
   const { session } = useSession();
   if (!session || !batchId) return <Navigate to="/login" replace />;
-  const home = ROLE_HOME[session.user.role];
-  return (
-    <Page key={batchId} title="Batch">
-      <p>
-        <Link to={home.path}>Back to {home.title.toLowerCase()}</Link>
-      </p>
-      <Batch batchId={batchId} user={session.user} />
-    </Page>
-  );
+  return <Batch key={batchId} batchId={batchId} user={session.user} />;
 }

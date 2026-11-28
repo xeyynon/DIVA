@@ -295,6 +295,7 @@ a.button {
 .card {
   background: var(--surface);
   border-radius: var(--radius);
+  box-shadow: 0 8px 20px -14px var(--field-line);
 }
 
 form.card {
@@ -622,9 +623,12 @@ form.card:not(.panel) {
 
 .table {
   width: 100%;
-  margin-bottom: var(--space-3);
-  border-collapse: collapse;
+  margin-bottom: var(--space-4);
+  border-collapse: separate;
+  border-spacing: 0;
   background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 20px -14px var(--field-line);
 }
 
 .table caption {
@@ -645,6 +649,7 @@ form.card:not(.panel) {
 
 .table th {
   white-space: nowrap;
+  background: var(--shade);
   color: var(--text-muted);
   font-size: var(--text-s);
   font-weight: 600;
@@ -692,6 +697,162 @@ form.card:not(.panel) {
     color: var(--text-muted);
     font-size: var(--text-s);
   }
+}
+
+/* ---------- heading band and the batch screen ---------- */
+
+.band .hero-inner {
+  display: block;
+  padding-block: var(--space-5);
+}
+
+.band h1 {
+  max-width: none;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-2xl);
+}
+
+.band .lead {
+  max-width: 72ch;
+  margin-bottom: 0;
+}
+
+.band + .page {
+  padding-top: var(--space-4);
+}
+
+.page h2 {
+  font-size: var(--text-xl);
+}
+
+.page .panel h2 {
+  font-size: var(--text-l);
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.headline-state {
+  font-size: var(--text-l);
+}
+
+.state-mark {
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mark-fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+.mark-cut {
+  stroke: var(--surface);
+}
+
+.path {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.path li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+}
+
+.path li[aria-current='step'] {
+  border: 2px solid var(--action);
+}
+
+.path strong {
+  display: block;
+  color: var(--text);
+}
+
+.path .path-done svg {
+  color: var(--ok-text);
+}
+
+.path .path-progress svg {
+  color: var(--action);
+}
+
+.path .path-warn svg {
+  color: var(--warn-text);
+}
+
+@media (min-width: 760px) {
+  .path {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.work-side:empty {
+  display: none;
+}
+
+.work-side > .panel,
+.work-side > .notice {
+  margin-top: 0;
+}
+
+.work-main h2:first-child,
+.work-main section:first-child h2 {
+  margin-top: 0;
+}
+
+@media (min-width: 960px) {
+  .work-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: start;
+    gap: var(--space-5);
+  }
+
+  .work-split .work-side {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: var(--space-4);
+  }
+
+  .work-split .work-main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+/* A large target for the sheet: the browser's file field accepts a dropped file. */
+input[type='file'] {
+  padding: var(--space-5) var(--space-4);
+  border: 2px dashed var(--field-line);
+  background: var(--shade);
+}
+
+input[type='file']::file-selector-button {
+  margin-right: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--action);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--action);
+  font: inherit;
+  cursor: pointer;
 }
 
 #sheet-columns code {
