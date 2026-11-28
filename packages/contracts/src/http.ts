@@ -81,6 +81,8 @@ export type AuditEntry = { at: string; actorId: string; action: string; stage: s
 //        This feeds the candidate's own certificate page in the web app (download, add to LinkedIn, share).
 //        Link in the WhatsApp/SMS message (changed 11:45): `${PUBLIC_WEB_URL}/certificate/<number>?t=<token>`
 //        The web app calls it through the proxy: /api/issuance/certificates/<number>/view?t=<token>
+// POST /certificates/:certificateId/resend   STATE_OFFICER  -> CertificateView (delivery back to PENDING and re-queued).
+//        Only for a VALID certificate whose delivery is FAILED; anything else -> 409. Recorded with who asked and when.
 // POST /certificates/:certificateId/cancel   STATE_OFFICER { reason }            -> CertificateView
 // POST /certificates/:certificateId/replace  STATE_OFFICER { fullName?, reason } -> CertificateView (the new one)
 // GET  /.well-known/jwks.json     public: the Ed25519 public key (verification also gets it via env, so it never depends on issuance being up)
