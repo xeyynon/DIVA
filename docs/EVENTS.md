@@ -183,18 +183,18 @@ A correction: the old certificate now points to the new one.
 
 ## 5. Event to receiver map
 
-Who **receives** each event follows from the stream subscriptions above. Which receivers act on it is up to each service's handlers; this column will be filled from the merged code.
+Who **receives** each event follows from the stream subscriptions above. The last column lists the services that register a handler for it in the code on `main`; the others acknowledge and ignore it.
 
 | Event | Stream | Received by | Acted on by |
 |---|---|---|---|
-| `RuleVersionPublished` | batch | workflow, issuance | to be confirmed from code |
-| `BatchSubmitted` | batch | workflow, issuance | to be confirmed from code |
-| `BatchReturned` | workflow | batch, issuance | to be confirmed from code |
-| `BatchRejected` | workflow | batch, issuance | to be confirmed from code |
-| `BatchDistrictApproved` | workflow | batch, issuance | to be confirmed from code |
-| `BatchApproved` | workflow | batch, issuance | issuance (per the contract); others to be confirmed |
-| `CertificateIssued` | issuance | verification | to be confirmed from code |
-| `CertificateDelivered` | issuance | verification | to be confirmed from code |
-| `CertificateDeliveryFailed` | issuance | verification | to be confirmed from code |
-| `CertificateCancelled` | issuance | verification | to be confirmed from code |
-| `CertificateReplaced` | issuance | verification | to be confirmed from code |
+| `RuleVersionPublished` | batch | workflow, issuance | none yet |
+| `BatchSubmitted` | batch | workflow, issuance | workflow, issuance |
+| `BatchReturned` | workflow | batch, issuance | batch |
+| `BatchRejected` | workflow | batch, issuance | batch |
+| `BatchDistrictApproved` | workflow | batch, issuance | batch |
+| `BatchApproved` | workflow | batch, issuance | batch, issuance |
+| `CertificateIssued` | issuance | verification | verification |
+| `CertificateDelivered` | issuance | verification | none |
+| `CertificateDeliveryFailed` | issuance | verification | none |
+| `CertificateCancelled` | issuance | verification | verification |
+| `CertificateReplaced` | issuance | verification | verification |
