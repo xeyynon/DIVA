@@ -14,7 +14,8 @@
     "dev:infra": "docker compose -f docker-compose.yml -f docker/compose.dev.yml up -d --wait postgres redis",
     "seed": "npm run seed --workspaces --if-present",
     "gen-keys": "tsx scripts/gen-keys.ts",
-    "up": "docker compose -f docker-compose.yml -f docker/compose.dev.yml up -d --build --wait"
+    "up": "docker compose -f docker-compose.yml -f docker/compose.dev.yml up -d --build --wait",
+    "test:scenarios": "node scripts/test-scenarios.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
