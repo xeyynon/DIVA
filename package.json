@@ -9,7 +9,10 @@
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "test:integration": "node scripts/test-integration.mjs",
+    "dev:infra": "docker compose -f docker-compose.yml -f docker/compose.dev.yml up -d --wait postgres redis",
+    "seed": "npm run seed --workspaces --if-present"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
