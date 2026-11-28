@@ -1,0 +1,41 @@
+# DIVA. `name:` makes the main folder and every worktree talk about the same stack.
+# Passwords below are sample values for a local run; .env overrides them.
+name: diva
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-test-postgres}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-test-identity-db}
+      BATCH_DB_PASSWORD: ${BATCH_DB_PASSWORD:-test-batch-db}
+      WORKFLOW_DB_PASSWORD: ${WORKFLOW_DB_PASSWORD:-test-workflow-db}
+      ISSUANCE_DB_PASSWORD: ${ISSUANCE_DB_PASSWORD:-test-issuance-db}
+      VERIFICATION_DB_PASSWORD: ${VERIFICATION_DB_PASSWORD:-test-verification-db}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # Runs only when the data volume is empty.
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./docker/postgres/per-database.sql:/docker-init/per-database.sql:ro
+    healthcheck:
+      # Over TCP: the temporary server used during first-time init listens on the socket only.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres -d diva']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7
+    # appendfsync always: an event marked published must survive a Redis crash.
+    command: ['redis-server', '--appendonly', 'yes', '--appendfsync', 'always', '--maxmemory-policy', 'noeviction']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
+  redis-data:

@@ -5,7 +5,12 @@
   "type": "module",
   "main": "src/index.ts",
   "types": "src/index.ts",
-  "scripts": {},
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "dev": "tsx watch src/index.ts",
+    "seed": "tsx src/seed.ts",
+    "test": "vitest run"
+  },
   "dependencies": {
     "@diva/contracts": "*",
     "@diva/platform": "*",

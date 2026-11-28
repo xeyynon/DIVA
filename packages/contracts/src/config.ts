@@ -3,7 +3,10 @@
 export const SERVICES = ['identity', 'batch', 'workflow', 'issuance', 'verification', 'simulators'] as const;
 export type ServiceName = (typeof SERVICES)[number];
 
-/** Default local ports (docker compose maps the same numbers to the host). */
+/**
+ * Default local ports. The full-stack docker compose publishes every service on the same number on the host,
+ * so each API is reachable directly (http://localhost:4001/...) and through the web app's proxy (WEB_PROXY).
+ */
 export const PORTS = {
   identity: 4000,
   batch: 4001,
@@ -14,6 +17,18 @@ export const PORTS = {
   web: 5173,
   postgres: 5432,
   redis: 6379,
+} as const;
+
+/**
+ * The web app (5173) forwards these path prefixes to a service and strips the prefix, so the browser has one origin:
+ * GET http://localhost:5173/api/verify/verify/DIVA-2026-000123  ->  verification GET /verify/DIVA-2026-000123
+ */
+export const WEB_PROXY = {
+  '/api/identity': 'identity',
+  '/api/batch': 'batch',
+  '/api/workflow': 'workflow',
+  '/api/issuance': 'issuance',
+  '/api/verify': 'verification',
 } as const;
 
 /** One Postgres database `diva`; each service owns exactly one schema and has its own DB user. */
