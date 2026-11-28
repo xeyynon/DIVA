@@ -34,7 +34,7 @@ Requirement wording summarised from the SkillPass brief.
 | 3 | Two officers approve at the same moment: advances once | Built | workflow: `scenario-3: officers approving at the same instant advance the batch exactly once (20 runs)` |
 | 4 | 75 approved: exactly one certificate and one successful delivery each | Partial | Works on the running stack (68 eligible: 68 certificates, 68 sends, checked by hand 11:17). The crash-recovery test (issuance: `scenario 4/5: worker killed mid-way and restarted, …`) is not stable yet. **If both providers stay down, a delivery is marked failed after about 15–65 seconds and is not re-sent** |
 | 5 | A worker crashes half-way: resumes, nothing missing or duplicated | Partial | The same test, which kills the delivery worker process, is not stable yet |
-| 6 | The approval service is down for 10 minutes: verification works, nothing lost | Built | verification: `scenario 6: answers with every other service down; events sent meanwhile are processed after restart`. The test does not wait 10 minutes |
+| 6 | The approval service is down for 10 minutes: verification works, nothing lost | Built | verification: `scenario 6: answers with every other service down; events sent meanwhile are processed after restart`. The test does not wait 10 minutes or stop containers. By hand on the Docker stack (28 November, 11:17), verify answered with identity, batch, workflow and issuance stopped |
 | 7 | Cancellation: verify reflects it, partners are told even after their downtime | Built | verification: `verify shows it at once; the signed webhook arrives once when the partner is back`. Retries last about 24 hours |
 | 8 | Correction: replacement valid, old one marked replaced | Partial: state office API only; no correction request from candidates, no screen | issuance: `replacing marks the old one REPLACED and points to one new valid certificate` |
 | 9 | Officer on leave: reassign or escalate before deadlines | Not built | |
@@ -156,15 +156,15 @@ The full list of events, their fields and the delivery guarantees is in [docs/EV
 
 ## 5. Quick start
 
-You need Docker (with Compose) running, and Node.js for the npm shortcut.
+You need Docker (with Compose) running.
 
 ```bash
 git clone https://github.com/xeyynon/DIVA.git
 cd DIVA
-npm run up
+docker compose up --build -d
 ```
 
-`npm run up` builds and starts everything, creates the signing keys on first start and loads the demo data. Without Node.js, use `docker compose up --build -d`. Then open **http://localhost:5173**. Full instructions, tests and troubleshooting: [docs/SETUP.md](docs/SETUP.md).
+This builds and starts everything, creates the signing keys on first start and loads the demo data. With Node.js installed, `npm run up` does the same, waits until everything is healthy, and also opens Postgres and Redis to your machine (needed for the tests). Then open **http://localhost:5173**. Full instructions, tests and troubleshooting: [docs/SETUP.md](docs/SETUP.md).
 
 **Demo sign-ins** (fictional; password `test-demo` for all):
 
@@ -195,7 +195,7 @@ docker compose start identity batch workflow issuance
 
 **Stack:** React + Vite Â· Node + Express + TypeScript Â· PostgreSQL Â· Drizzle ORM Â· Redis (Streams + BullMQ) Â· Vitest + Supertest.
 
-**Ports** (bound to your own machine by default): web 5173 Â· identity 4000 Â· batch 4001 Â· workflow 4002 Â· issuance 4003 Â· verification 4004 Â· simulators 4090. `npm run up` also opens Postgres 5432 and Redis 6379 locally.
+**Ports** (bound to your own machine by default): web 5173 Â· identity 4000 Â· batch 4001 Â· workflow 4002 Â· issuance 4003 Â· verification 4004 Â· simulators 4090. `npm run up` also opens Postgres 5432 and Redis 6379 locally, so they must be free.
 
 ---
 
