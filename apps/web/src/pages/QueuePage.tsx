@@ -46,7 +46,14 @@ function Approved() {
 export function QueuePage({ title, state }: { title: string; state?: boolean }) {
   const queue = useRequest('queue', () => api.queue());
   return (
-    <Page title={title}>
+    <Page
+      title={title}
+      intro={
+        <p className="lead">
+          {state ? 'Give final approval, then find certificates and cancel them.' : 'Open a batch to approve it, return it or reject it.'}
+        </p>
+      }
+    >
       <Loaded request={queue} what="the queue">
         {(items) =>
           items.length === 0 ? (

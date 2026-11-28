@@ -6,7 +6,7 @@ import { Mark } from './Art';
 type Props = {
   title: string;
   narrow?: boolean;
-  /** Text and controls under the heading; with `art` the two form the front-page hero. */
+  /** Text and controls under the heading, inside the heading band. With `art` they form the front-page hero. */
   intro?: ReactNode;
   art?: ReactNode;
   children?: ReactNode;
@@ -58,16 +58,16 @@ export function Page({ title, narrow, intro, art, children }: Props) {
         </div>
       </header>
       <main>
-        {art ? (
-          <div className="hero">
+        {!narrow && (
+          <div className={art ? 'hero' : 'hero band'}>
             <div className="hero-inner">
               <div>{top}</div>
               {art}
             </div>
           </div>
-        ) : null}
+        )}
         <div className={narrow ? 'page page-narrow' : 'page'}>
-          {!art && top}
+          {narrow && top}
           {children}
         </div>
       </main>

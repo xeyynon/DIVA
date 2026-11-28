@@ -103,7 +103,7 @@ export function CentrePage() {
   const courseName = (id: string) => courses.data?.find((c) => c.courseId === id)?.name ?? id;
 
   return (
-    <Page title="My batches">
+    <Page title="My batches" intro={<p className="lead">Upload a candidate sheet. Eligibility is checked as soon as it arrives.</p>}>
       <h2>Upload a batch</h2>
       <Loaded request={courses} what="courses">
         {(list) => <Upload courses={list} />}

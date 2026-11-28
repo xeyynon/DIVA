@@ -6,6 +6,7 @@ import { DELIVERY } from '../batchText';
 import { useRequest } from '../useRequest';
 import { DataTable } from './DataTable';
 import { Loaded, messageOf } from './Loaded';
+import { StatusMark } from './StatusMark';
 
 function CancelForm({ certificate, onDone, onKeep }: { certificate: CertificateView; onDone: () => void; onKeep: () => void }) {
   const [reason, setReason] = useState('');
@@ -114,7 +115,8 @@ export function Certificates({ batchId, eligible, canCancel }: { batchId: string
                   {
                     header: 'Status',
                     cell: (c) => (
-                      <strong className={c.status === 'VALID' ? 'status-ok' : 'status-bad'}>
+                      <strong className={c.status === 'VALID' ? 'state status-ok' : 'state status-bad'}>
+                        <StatusMark mark={c.status === 'VALID' ? 'done' : c.status === 'CANCELLED' ? 'blocked' : 'warn'} />
                         {c.status === 'VALID' ? 'Valid' : c.status === 'CANCELLED' ? 'Cancelled' : 'Replaced'}
                       </strong>
                     ),
