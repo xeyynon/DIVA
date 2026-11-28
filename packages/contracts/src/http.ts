@@ -1,0 +1,121 @@
+// HTTP contract between services, the web app and partners. Only the lead edits this file.
+// Every service: GET /health -> { status: 'ok', service, db: 'ok'|'down', redis: 'ok'|'down' }.
+// Errors everywhere: { error: { code: ErrorCode, message, details? } }.
+import { z } from 'zod';
+
+export const ROLES = ['CENTRE', 'DISTRICT_OFFICER', 'STATE_OFFICER', 'QUALITY_REVIEWER'] as const;
+export type Role = (typeof ROLES)[number];
+
+/** JWT (HS256, secret JWT_SECRET) issued by identity, checked by every service. */
+export type JwtClaims = {
+  sub: string; // user id
+  name: string;
+  role: Role;
+  district?: string; // officers and centres
+  centreId?: string; // centres only
+};
+
+export type ErrorCode =
+  | 'VALIDATION_FAILED' // 422, details: RowError[] for uploads
+  | 'UNAUTHENTICATED' // 401
+  | 'FORBIDDEN' // 403: wrong role, wrong district, not your workflow step, ended delegation
+  | 'NOT_FOUND' // 404
+  | 'CONFLICT' // 409: already decided, already voted, wrong state
+  | 'RATE_LIMITED' // 429, with Retry-After header
+  | 'TOO_MANY_ITEMS' // 413: more than LIMITS.partnerBulkMax numbers
+  | 'UNAVAILABLE'; // 503
+
+export type RowError = { row: number; field: string; message: string }; // row = 1-based sheet row, header = row 1
+
+// ---------- identity :4000 ----------
+// POST /auth/login  { username, password } -> { token, user: JwtClaims }
+export const LoginBody = z.object({ username: z.string(), password: z.string() });
+
+// ---------- batch :4001 ----------
+// GET  /courses                                  -> Course[]
+// POST /courses/:courseId/rules   STATE_OFFICER   RuleSet -> RuleVersion (new version; old decisions keep theirs)
+// POST /batches                   CENTRE          multipart: file (CSV), courseId
+//        -> 201 BatchView  | 422 { error: { code: 'VALIDATION_FAILED', details: RowError[] } } (nothing saved)
+// GET  /batches?mine=1 | /batches/:batchId        -> BatchView[] | BatchView
+// POST /batches/:batchId/submit   CENTRE          -> BatchView (status SUBMITTED; emits BatchSubmitted)
+// CSV columns (header row, exact names): candidate_id,full_name,phone,attendance_pct,marks
+export type Course = { courseId: string; name: string; currentRuleVersion: RuleVersion };
+export type RuleVersion = { ruleVersionId: string; version: number; minAttendancePct: number; minMarks: number; createdAt: string };
+export type BatchStatus = 'DRAFT' | 'SUBMITTED' | 'RETURNED' | 'REJECTED' | 'DISTRICT_APPROVED' | 'STATE_APPROVED';
+export type BatchView = {
+  batchId: string;
+  centreId: string;
+  district: string;
+  courseId: string;
+  ruleVersion: number;
+  status: BatchStatus;
+  candidates: { candidateId: string; fullName: string; eligible: boolean; reasons: string[] }[];
+  lastReason?: string; // reason of the latest return/reject
+  updatedAt: string;
+};
+
+// ---------- workflow :4002 ----------
+// GET  /queue                     DISTRICT_OFFICER | STATE_OFFICER -> QueueItem[] (own district / own stage only)
+// POST /batches/:batchId/decision DISTRICT_OFFICER | STATE_OFFICER  DecisionBody -> WorkflowView
+//        409 if the officer already voted or the batch is no longer at that stage
+// GET  /batches/:batchId/history                                    -> AuditEntry[]
+// POST /delegations               DISTRICT_OFFICER { toOfficerId, validTo }  (P1)
+export const DecisionBody = z.object({
+  action: z.enum(['approve', 'reject', 'return']),
+  reason: z.string().min(3).optional(), // required for reject and return
+});
+export type QueueItem = { batchId: string; district: string; courseName: string; candidates: number; eligible: number; stage: 'DISTRICT' | 'QUALITY' | 'STATE'; votes: number; submittedAt: string };
+export type WorkflowView = { batchId: string; status: BatchStatus; votes: { officerId: string; at: string }[] };
+export type AuditEntry = { at: string; actorId: string; action: string; stage: string; reason?: string; ruleVersion?: number };
+
+// ---------- issuance :4003 ----------
+// GET  /certificates?batchId=     any signed-in role           -> CertificateView[]
+// GET  /certificates/:number/pdf  public (PDF carries a QR to the verify page)
+// POST /certificates/:certificateId/cancel   STATE_OFFICER { reason }            -> CertificateView
+// POST /certificates/:certificateId/replace  STATE_OFFICER { fullName?, reason } -> CertificateView (the new one)
+// GET  /.well-known/jwks.json     public: the Ed25519 public key (verification also gets it via env, so it never depends on issuance being up)
+export type CertificateStatus = 'VALID' | 'CANCELLED' | 'REPLACED';
+export type CertificateView = {
+  certificateId: string;
+  certificateNumber: string;
+  candidateId: string;
+  holderName: string;
+  courseName: string;
+  batchId: string;
+  status: CertificateStatus;
+  delivery: 'PENDING' | 'DELIVERED_WHATSAPP' | 'DELIVERED_SMS' | 'FAILED';
+  issuedAt: string;
+  replacedBy?: string;
+};
+
+// ---------- verification :4004 (must keep working when every other service is down) ----------
+// GET  /verify/:number            public, no login              -> VerifyResult
+// POST /partner/verify            x-api-key  { numbers: string[] } (<= 1000)  -> { results: VerifyResult[] } (one per number, same order)
+//        429 + Retry-After per API key (token bucket in Redis); other keys unaffected
+// Partner webhooks (cancel/replace of a number that partner checked): POST <partner url>
+//        headers x-diva-signature, x-diva-timestamp; body PartnerWebhook; retried with backoff until 2xx
+export type VerifyResult = {
+  certificateNumber: string;
+  status: CertificateStatus | 'NOT_FOUND';
+  holderNameMasked?: string; // "R*** K***": no full personal data to strangers
+  courseName?: string;
+  issuedAt?: string;
+  replacedBy?: string;
+  checkedAt: string;
+};
+export const PartnerVerifyBody = z.object({ numbers: z.array(z.string()).min(1) });
+export type PartnerWebhook = {
+  webhookId: string; // receivers dedupe on this
+  type: 'CertificateCancelled' | 'CertificateReplaced';
+  certificateNumber: string;
+  replacedBy?: string;
+  occurredAt: string;
+};
+
+// ---------- simulators :4090 (stand-ins that fail on demand) ----------
+// POST /whatsapp/send  { to, certificateNumber, link, idempotencyKey } -> 200 { messageId } | 5xx | hangs (timeout)
+// POST /sms/send       same body
+// POST /control/:provider  { mode: 'ok' | 'fail' | 'timeout' | 'delay' | 'offline', failRate?: number }  provider = whatsapp | sms | partner
+// GET  /sent           -> messages received (for tests: proves exactly one successful delivery per certificate)
+// POST /partner-hooks/:partnerId   fake partner receiver; GET /partner-hooks/:partnerId lists what arrived
+export type SimMode = 'ok' | 'fail' | 'timeout' | 'delay' | 'offline';
