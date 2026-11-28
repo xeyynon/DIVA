@@ -1,20 +1,12 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, type ProxyOptions } from 'vite';
 // Relative path on purpose: the config loader does not compile a workspace package's .ts entry.
-import { PORTS } from '../../packages/contracts/src/config.ts';
-
-const BACKENDS = {
-  '/api/identity': 'identity',
-  '/api/batch': 'batch',
-  '/api/workflow': 'workflow',
-  '/api/issuance': 'issuance',
-  '/api/verify': 'verification',
-} as const;
+import { PORTS, WEB_PROXY } from '../../packages/contracts/src/config.ts';
 
 // One origin for the browser: the prefix is removed and the rest goes to that service.
 // Inside a container set PROXY_<SERVICE>_URL, e.g. PROXY_IDENTITY_URL=http://identity:4000.
 const proxy: Record<string, ProxyOptions> = Object.fromEntries(
-  Object.entries(BACKENDS).map(([prefix, service]) => [
+  Object.entries(WEB_PROXY).map(([prefix, service]) => [
     `${prefix}/`,
     {
       target: process.env[`PROXY_${service.toUpperCase()}_URL`] ?? `http://localhost:${PORTS[service]}`,
@@ -26,6 +18,7 @@ const proxy: Record<string, ProxyOptions> = Object.fromEntries(
 
 export default defineConfig({
   plugins: [react()],
-  server: { port: PORTS.web, strictPort: true, proxy },
-  preview: { port: PORTS.web, strictPort: true, proxy },
+  // host: true so a container's published port and a phone scanning a certificate QR can reach the app.
+  server: { host: true, port: PORTS.web, strictPort: true, proxy },
+  preview: { host: true, port: PORTS.web, strictPort: true, proxy },
 });
