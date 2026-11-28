@@ -1,5 +1,6 @@
 // Real Postgres + Redis (npm run dev:infra). Skipped unless DIVA_INTEGRATION=1.
-// Always uses Redis index 15, so test events never reach a running service's consumers.
+// Always uses database diva_platform and Redis index 15, whatever .env says: these tests mark outbox
+// rows published and emit junk events, which must never touch a running stack's data or consumers.
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -37,6 +38,7 @@ describe.skipIf(!enabled)('platform against real Postgres and Redis', () => {
   const options = { retryMs: 200, claimIdleMs: 500, claimEveryMs: 200, blockMs: 100 };
 
   beforeAll(async () => {
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || 'postgres://localhost:5432/diva_platform';
     process.env.REDIS_URL = process.env.TEST_REDIS_URL || 'redis://localhost:6379/15';
     producer = createDb('batch');
     consumer = createDb('workflow');

@@ -80,6 +80,8 @@ describe('POST /auth/login', () => {
 
 describe.skipIf(process.env.DIVA_INTEGRATION !== '1')('demo users in Postgres', () => {
   it('seeds every account once, however often it runs, and each can sign in', async () => {
+    // Never the database .env points at: tests must not write into a running stack.
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || 'postgres://localhost:5432/diva_platform';
     const users = openUsers();
     try {
       await users.migrate();
