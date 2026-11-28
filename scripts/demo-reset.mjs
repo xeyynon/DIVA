@@ -68,4 +68,4 @@ try {
 
 console.log('seeding...');
 compose(['run', '--rm', '--no-deps', '-T', 'seed'], { show: true });
-console.log('demo data reset: sign in again and upload the sample sheet.');
+console.log('demo data reset: the sample sheet can be uploaded again.');
