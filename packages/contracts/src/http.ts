@@ -36,7 +36,9 @@ export const LoginBody = z.object({ username: z.string(), password: z.string() }
 // POST /courses/:courseId/rules   STATE_OFFICER   RuleSet -> RuleVersion (new version; old decisions keep theirs)
 // POST /batches                   CENTRE          multipart: file (CSV), courseId
 //        -> 201 BatchView  | 422 { error: { code: 'VALIDATION_FAILED', details: RowError[] } } (nothing saved)
-// GET  /batches?mine=1 | /batches/:batchId        -> BatchView[] | BatchView
+// GET  /batches | /batches/:batchId               -> BatchView[] | BatchView; any signed-in role, always limited to what
+//        the caller may see: a centre its own batches (drafts included); a district officer its own district's submitted
+//        batches; the state office every submitted batch, whatever its status now (so approved ones stay findable)
 // POST /batches/:batchId/submit   CENTRE          -> BatchView (status SUBMITTED; emits BatchSubmitted)
 // CSV columns (header row, exact names): candidate_id,full_name,phone,attendance_pct,marks
 export type Course = { courseId: string; name: string; currentRuleVersion: RuleVersion };
