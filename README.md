@@ -177,7 +177,11 @@ npm run up
 
 **Demo partners:** API keys `test-partner-a` and `test-partner-b`.
 
-**What the web app does today:** check a certificate (no sign-in) and sign in. The centre and officer screens are not built; those steps are done through the [API](docs/API.md).
+**In the web app:** anyone can check a certificate; a centre uploads a sheet, sees row errors or eligibility with reasons, and submits or resubmits; district officers and the state office approve, return or reject from their queues; the state office sees certificates with their delivery state and can cancel one. Replacing a certificate, publishing new course rules and reading the audit history are done through the [API](docs/API.md).
+
+The screens were clicked through in a headless browser against the running services on 28 November, using a development server rather than the Docker web container.
+
+**Demo tip:** a candidate holds only one valid certificate per course, so uploading the same sample sheet again for the same course issues almost nothing. Use the other course, or start from empty data ([docs/SETUP.md](docs/SETUP.md#7-stop-reset-and-troubleshoot)).
 
 **Show that verification survives an outage:**
 
@@ -208,7 +212,7 @@ DIVA was built during the hackathon with Claude Code (Anthropic) as the coding a
 ## 7. Repository layout
 
 ```
-apps/web/              React + Vite app: public certificate check and sign-in
+apps/web/              React + Vite app: centre, officer and state screens, public certificate check
 packages/contracts/    the shared contract: events, HTTP shapes, ports, limits
 packages/platform/     shared library: database, outbox/inbox, relay, consumer, auth, logging
 services/identity/     login and JWTs

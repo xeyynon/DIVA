@@ -60,7 +60,7 @@ Then open **http://localhost:5173**.
 
 ## 4. Walk through the main path
 
-The web app can check a certificate and sign users in. Centre and officer screens are not built, so these steps use the API. Run them from the repository folder, in bash. They need `curl` and Node.js. The same endpoints are described in [API.md](API.md).
+You can do this in the browser at http://localhost:5173: sign in as `centre.north`, upload and submit a sheet; approve as `officer.north.1`, then `officer.north.2`, then `state.1`; open the batch to see its certificates, check one, and cancel it. The same steps through the API are below. Run them from the repository folder, in bash. They need `curl` and Node.js. The endpoints are described in [API.md](API.md).
 
 ```bash
 # Small helpers: read one value from a JSON reply, and sign in.
@@ -122,7 +122,7 @@ curl -s "http://localhost:4004/verify/$NUMBER"                    # CANCELLED
 curl -s http://localhost:4090/partner-hooks/test-partner-a        # the signed webhook
 ```
 
-To run the walkthrough a second time, start from empty data ([section 7](#7-stop-reset-and-troubleshoot)): a candidate who already holds a valid certificate for a course is not given another.
+To repeat the walkthrough, use `RETAIL-101` or start from empty data ([section 7](#7-stop-reset-and-troubleshoot)): a candidate who already holds a valid certificate for a course is not given another.
 
 ## 5. Run the tests
 
