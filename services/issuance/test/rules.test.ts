@@ -32,7 +32,7 @@ describe('certificate numbers and eligibility', () => {
 
 describe('delivery attempt', () => {
   const message = { to: '+910000000001', certificateNumber: 'DIVA-2026-000001', link: 'x', idempotencyKey: 'k' };
-  async function run(failing: Channel[], resume?: Channel) {
+  async function run(failing: Channel[], resume?: Channel, lastAttempt?: boolean) {
     const calls: Channel[] = [];
     const result = await attemptDelivery(
       async (channel) => {
@@ -42,6 +42,7 @@ describe('delivery attempt', () => {
       message,
       async () => {},
       resume,
+      lastAttempt,
     );
     return { calls, result };
   }
@@ -58,6 +59,20 @@ describe('delivery attempt', () => {
 
   it('resumes on the channel that was in flight when a worker died', async () => {
     expect((await run([], 'sms')).calls).toEqual(['sms']);
+  });
+
+  it('does not switch channel while the in-flight one may already have delivered', async () => {
+    expect(await run(['whatsapp'], 'whatsapp')).toEqual({
+      calls: ['whatsapp'],
+      result: { ok: false, error: 'whatsapp: down', unresolved: 'whatsapp' },
+    });
+  });
+
+  it('on the last attempt the other channel is tried too, so the message still gets through', async () => {
+    expect(await run(['whatsapp'], 'whatsapp', true)).toEqual({
+      calls: ['whatsapp', 'sms'],
+      result: { ok: true, channel: 'sms' },
+    });
   });
 
   it('does not send if the in-flight marker cannot be saved', async () => {

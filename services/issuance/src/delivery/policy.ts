@@ -13,19 +13,27 @@ export type Message = { to: string; certificateNumber: string; link: string; ide
 /** Resolves when the provider accepted the message; throws on an error status, a timeout or no connection. */
 export type Send = (channel: Channel, message: Message) => Promise<void>;
 
-export type AttemptResult = { ok: true; channel: Channel } | { ok: false; error: string };
+export type AttemptResult =
+  | { ok: true; channel: Channel }
+  /** `unresolved`: this channel may already have delivered, so the next attempt must start by asking it again. */
+  | { ok: false; error: string; unresolved?: Channel };
 
 /**
- * One delivery attempt. `resume` is the channel that was in flight when an earlier worker died: it is tried
- * first, with the same idempotency key, so a message the provider already accepted is not sent on a second channel.
+ * One delivery attempt. `resume` is the channel that was in flight when an earlier worker died: that provider may
+ * have accepted the message already, and a refusal now does not say it did not. So only that channel is asked
+ * again, with the same idempotency key, until it answers success. On the last attempt the other channel is used
+ * as well: by then a possible second message is better than a candidate who never gets one.
  */
 export async function attemptDelivery(
   send: Send,
   message: Message,
   beforeSend: (channel: Channel) => Promise<void>,
   resume?: Channel | null,
+  lastAttempt = false,
 ): Promise<AttemptResult> {
-  const order: Channel[] = resume === 'sms' ? ['sms', 'whatsapp'] : ['whatsapp', 'sms'];
+  const both: Channel[] = resume === 'sms' ? ['sms', 'whatsapp'] : ['whatsapp', 'sms'];
+  const unresolved = resume && !lastAttempt ? resume : undefined;
+  const order = unresolved ? [unresolved] : both;
   const errors: string[] = [];
   for (const channel of order) {
     await beforeSend(channel); // a database failure here must stop the attempt, so it is outside the try
@@ -36,5 +44,5 @@ export async function attemptDelivery(
       errors.push(`${channel}: ${(err as Error).message}`);
     }
   }
-  return { ok: false, error: errors.join('; ') };
+  return { ok: false, error: errors.join('; '), ...(unresolved ? { unresolved } : {}) };
 }
