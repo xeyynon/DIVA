@@ -68,6 +68,8 @@ describe('POST /auth/login', () => {
     const wrong = await request(app).post('/auth/login').send({ username: 'centre.north', password: 'nope' });
     const unknown = await request(app).post('/auth/login').send({ username: 'nobody', password: DEMO_PASSWORD });
     expect(wrong.status).toBe(401);
+    expect(wrong.body).toEqual({ error: { code: 'UNAUTHENTICATED', message: 'Wrong username or password' } });
+    expect(unknown.status).toBe(401);
     expect(unknown.body).toEqual(wrong.body);
   });
 
