@@ -121,8 +121,15 @@ function Batch({ batchId, user }: { batchId: string; user: JwtClaims }) {
     requestAnimationFrame(() => notice.current?.focus());
   }
 
-  const course = courses.data?.find((c) => c.courseId === batch.data?.courseId)?.name;
-  const shownStatus = outcome?.status ?? batch.data?.status;
+  // The heading keeps the last loaded answers during a reload. A title that blinks would also pull focus
+  // away from the outcome notice.
+  const lastBatch = useRef<BatchView>(undefined);
+  const lastVotes = useRef<number>(undefined);
+  if (batch.data) lastBatch.current = batch.data;
+  if (!review.loading) lastVotes.current = review.data?.item?.stage === 'DISTRICT' ? review.data.item.votes : undefined;
+  const shown = lastBatch.current;
+  const course = courses.data?.find((c) => c.courseId === shown?.courseId)?.name;
+  const shownStatus = outcome?.status ?? shown?.status;
 
   return (
     <Page
@@ -132,15 +139,15 @@ function Batch({ batchId, user }: { batchId: string; user: JwtClaims }) {
           <p>
             <Link to={home.path}>Back to {home.title.toLowerCase()}</Link>
           </p>
-          {batch.data && shownStatus && (
+          {shown && shownStatus && (
             <>
               <p className="headline-state">
                 <StatusText status={shownStatus} />
               </p>
               <p className="lead">
-                Centre {batch.data.centreId}, {batch.data.district} district. Updated {formatMoment(batch.data.updatedAt)}.
+                Centre {shown.centreId}, {shown.district} district. Updated {formatMoment(shown.updatedAt)}.
               </p>
-              <ApprovalPath status={shownStatus} votes={review.data?.item?.stage === 'DISTRICT' ? review.data.item.votes : undefined} />
+              <ApprovalPath status={shownStatus} votes={lastVotes.current} />
             </>
           )}
         </>
