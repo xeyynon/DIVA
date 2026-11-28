@@ -6,6 +6,10 @@
   "main": "src/index.ts",
   "types": "src/index.ts",
   "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "seed": "tsx src/seed.ts",
+    "db:generate": "drizzle-kit generate --dialect postgresql --schema ./src/db/schema.ts --out ./migrations",
     "test": "vitest run"
   },
   "dependencies": {
