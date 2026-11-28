@@ -1,5 +1,7 @@
 // Scenarios 4 and 5 with real Postgres + Redis: 75 certificates, a failing WhatsApp provider, and a delivery
 // worker process that is killed mid-way and restarted.
+// These runs reset diva_iv and share its delivery queue (Redis /3), so two runs at once break each other. A Postgres
+// advisory lock (test-lock.ts) makes a second run wait; a worker or service started by hand on diva_iv is not held back.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
