@@ -15,12 +15,14 @@ getRedis(); // connect now, so /health reports Redis from the first request
 const relay = startRelay({ db, service: 'batch' });
 const consumer = consume({ db, service: 'batch', handlers: workflowHandlers });
 
-const server = app.listen(PORTS.batch, (error) => {
+// PORT lets a developer's copy run beside the full stack, which owns the contract's ports.
+const port = Number(process.env.PORT) || PORTS.batch;
+const server = app.listen(port, (error) => {
   if (error) {
-    logger.error('cannot listen', { port: PORTS.batch, error });
+    logger.error('cannot listen', { port, error });
     process.exit(1);
   }
-  logger.info('listening', { port: PORTS.batch });
+  logger.info('listening', { port });
 });
 
 async function shutdown() {
