@@ -206,7 +206,8 @@ services:
       PROXY_WORKFLOW_URL: http://workflow:4002
       PROXY_ISSUANCE_URL: http://issuance:4003
       PROXY_VERIFICATION_URL: http://verification:4004
-    ports: ['${PUBLISH_HOST:-127.0.0.1}:5173:5173']
+    # WEB_PUBLISH_HOST=0.0.0.0 opens only the web app to the local network (see .env.example).
+    ports: ['${WEB_PUBLISH_HOST:-${PUBLISH_HOST:-127.0.0.1}}:5173:5173']
     healthcheck:
       <<: *healthy
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:5173/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]

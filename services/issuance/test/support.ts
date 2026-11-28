@@ -5,6 +5,7 @@ import { exportJWK, generateKeyPair } from 'jose';
 import { STREAMS, type CandidateDecision, type EventPayload, type EventType } from '@diva/contracts';
 import { createDb, getRedis } from '@diva/platform';
 import { migrate } from '../src/db/migrate';
+import { lockTestInfra } from './test-lock';
 
 export const enabled = process.env.DIVA_INTEGRATION === '1';
 export const DATABASE_URL = process.env.TEST_DATABASE_URL || 'postgres://localhost:5432/diva_iv';
@@ -21,6 +22,7 @@ export async function freshIssuanceDb() {
     throw new Error('integration tests only reset the diva_iv database and Redis index 3');
   }
   const opened = createDb('issuance');
+  const unlock = await lockTestInfra(opened.pool);
   await migrate(opened.pool);
   await opened.pool.query(
     'TRUNCATE issuance.certificates, issuance.batch_submissions, issuance.outbox, issuance.inbox',
@@ -28,7 +30,11 @@ export async function freshIssuanceDb() {
   const redis = getRedis();
   const queues = await redis.keys('bull:diva.*');
   await redis.del(STREAMS.batch, STREAMS.workflow, STREAMS.issuance, ...queues);
-  return opened;
+  const close = async () => {
+    await unlock();
+    await opened.pool.end();
+  };
+  return { ...opened, close };
 }
 
 export async function testIssuerJwk() {

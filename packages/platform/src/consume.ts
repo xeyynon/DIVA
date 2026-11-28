@@ -48,8 +48,8 @@ export async function processMessage(
 
   const event = { ...envelope.data, type, payload: payload.data };
   const handler = handlers[type] as EventHandler<EventType>;
-  return correlation.run({ correlationId: event.correlation_id }, () =>
-    db.transaction(async (tx): Promise<Outcome> => {
+  return correlation.run({ correlationId: event.correlation_id }, async () => {
+    const outcome = await db.transaction(async (tx): Promise<Outcome> => {
       const fresh = await tx
         .insert(inbox)
         .values({ consumer: service, eventId: event.event_id })
@@ -58,8 +58,15 @@ export async function processMessage(
       if (fresh.length === 0) return { kind: 'duplicate' };
       await handler(tx, event);
       return { kind: 'handled' };
-    }),
-  );
+    });
+    // Logged after the commit, with the correlation id: one request can be followed across services.
+    log(service).info(outcome.kind === 'duplicate' ? 'duplicate event skipped' : 'event handled', {
+      type,
+      event_id: event.event_id,
+      aggregate_id: event.aggregate_id,
+    });
+    return outcome;
+  });
 }
 
 type Entry = [id: string, fields: string[] | null];
