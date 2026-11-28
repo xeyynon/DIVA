@@ -164,7 +164,7 @@ cd DIVA
 npm run up
 ```
 
-`npm run up` builds and starts everything, creates the signing keys on first start and loads the demo data. Then open **http://localhost:5173**. Full instructions, tests and troubleshooting: [docs/SETUP.md](docs/SETUP.md).
+`npm run up` builds and starts everything, creates the signing keys on first start and loads the demo data. Without Node.js, use `docker compose up --build -d`. Then open **http://localhost:5173**. Full instructions, tests and troubleshooting: [docs/SETUP.md](docs/SETUP.md).
 
 **Demo sign-ins** (fictional; password `test-demo` for all):
 
@@ -184,7 +184,7 @@ npm run up
 ```bash
 docker compose stop identity batch workflow issuance
 # check a certificate at http://localhost:5173/verify/<number>: it still answers
-docker compose -f docker-compose.yml -f docker/compose.dev.yml up -d --wait
+docker compose start identity batch workflow issuance
 ```
 
 **Checked by hand on 28 November** on this Docker stack, through the web app's `/api` addresses: a wrong password was refused; the invalid sample sheet was rejected with row errors and nothing saved; the 75-row sheet gave 68 eligible candidates with reasons; wrong-role, out-of-order and repeat approvals were refused; two district officers and the state office approved; 68 certificates with distinct numbers were delivered to the WhatsApp simulator; the public check showed a masked name and kept answering with identity, batch, workflow and issuance stopped; after restart a cancellation showed within seconds and the signed webhook reached the partner simulator. **Not part of that check:** the screens in a browser, the SMS fallback, the rate limit, replacement, opening a PDF with its token, and a clean machine.
