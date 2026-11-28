@@ -68,7 +68,7 @@ function Upload({ courses }: { courses: Course[] }) {
           }}
         />
         <p id="sheet-columns" className="hint">
-          Header row: <code>candidate_id,full_name,phone,attendance_pct,marks</code>
+          Header row: <code>candidate_id,<wbr />full_name,<wbr />phone,<wbr />attendance_pct,<wbr />marks</code>
         </p>
         <button type="submit" className="button button-primary" aria-busy={busy}>
           {busy ? 'Checking the sheet…' : 'Upload and check sheet'}

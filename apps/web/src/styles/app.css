@@ -694,6 +694,10 @@ form.card:not(.panel) {
   }
 }
 
+#sheet-columns code {
+  overflow-wrap: normal;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
