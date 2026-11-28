@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Page } from '../components/Page';
 
-// Slice 2 replaces the role screens. Until then each says plainly that it does not exist yet.
+// A role without a screen yet is told so plainly.
 
 export function RolePlaceholder({ title }: { title: string }) {
   return (
