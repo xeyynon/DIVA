@@ -108,7 +108,7 @@ Each consumer process handles one event at a time (**Today**, `packages/platform
 ### Database
 Roughly 10–12 row writes per certificate across issuance and verification (**assumed**) × 16.7/s ≈ **200 writes/s**.
 
-**Connections:** each process may open up to 10 (the Postgres client's default). The planned 18 processes could open 180, above Postgres's usual default limit of 100. Raise the limit or add a connection pooler. A pooler must be tested first, because each service selects its schema with a connection start-up option that a transaction-mode pooler may refuse.
+**Connections:** each process may open up to 10 (the Postgres client's default). The planned 18 processes could open 180, above Postgres's usual default limit of 100. Raise the limit or add a connection pooler. A pooler must be tested first: each service sends its schema as a connection start-up option, which a transaction-mode pooler may refuse. The database role already has the same setting, so the option could be dropped.
 
 ---
 
