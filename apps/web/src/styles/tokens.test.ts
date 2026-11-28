@@ -1,0 +1,44 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const read = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
+const tokens = Object.fromEntries([...read('./tokens.css').matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})\b/g)].map((m) => [m[1]!, m[2]!]));
+
+function luminance(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+function contrast(a: string, b: string) {
+  const [low, high] = [luminance(tokens[a]!), luminance(tokens[b]!)].sort((x, y) => x - y);
+  return (high! + 0.05) / (low! + 0.05);
+}
+
+describe('colour tokens', () => {
+  it.each([
+    ['text', 'surface'],
+    ['text', 'bg'],
+    ['text-muted', 'surface'],
+    ['text-muted', 'bg'],
+    ['action', 'surface'],
+    ['action', 'bg'],
+    ['on-action', 'action'],
+    ['on-action', 'action-hover'],
+    ['danger-text', 'surface'],
+    ['ok-text', 'surface'],
+    ['warn-text', 'surface'],
+  ])('%s on %s is at least 4.5:1', (fg, bg) => {
+    expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(['surface', 'bg'])('field edge on %s is at least 3:1', (bg) => {
+    expect(contrast('field-line', bg)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('are the only place a literal colour is written', () => {
+    expect(read('./app.css')).not.toMatch(/#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i);
+  });
+});
