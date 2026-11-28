@@ -96,7 +96,8 @@ export type CertificateView = {
 //        headers x-diva-signature, x-diva-timestamp; body PartnerWebhook; retried with backoff until 2xx
 export type VerifyResult = {
   certificateNumber: string;
-  status: CertificateStatus | 'NOT_FOUND';
+  // INVALID = a record exists but its stored signature does not verify: tell the viewer not to trust it.
+  status: CertificateStatus | 'NOT_FOUND' | 'INVALID';
   holderNameMasked?: string; // "R*** K***": no full personal data to strangers
   courseName?: string;
   issuedAt?: string;
