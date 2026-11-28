@@ -1,0 +1,377 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scrollbar-color: var(--field-line) var(--bg);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 var(--text-m) / 1.5 var(--font);
+  font-synthesis: none;
+}
+
+h1,
+h2 {
+  line-height: 1.25;
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+h1 {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-xl);
+}
+
+h1[tabindex='-1']:focus {
+  outline: none;
+}
+
+h2 {
+  margin: var(--space-6) 0 var(--space-2);
+  font-size: var(--text-l);
+}
+
+p {
+  margin: 0 0 var(--space-3);
+  text-wrap: pretty;
+}
+
+a {
+  display: inline-block;
+  color: var(--action);
+  text-underline-offset: 2px;
+  touch-action: manipulation;
+}
+
+a:active {
+  color: var(--action-hover);
+}
+
+a code {
+  white-space: nowrap;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.95em;
+  font-variant-numeric: tabular-nums slashed-zero;
+  overflow-wrap: anywhere;
+}
+
+:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--action);
+  color: var(--on-action);
+}
+
+/* ---------- shared chrome ---------- */
+
+.sample-notice {
+  margin: 0;
+  padding: var(--space-2) var(--gutter);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  font-size: var(--text-s);
+}
+
+.app-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-height: 60px;
+  padding: var(--space-2) var(--gutter);
+  background: var(--surface);
+}
+
+.app-name {
+  margin: 0;
+}
+
+.app-name span {
+  margin-left: var(--space-2);
+  color: var(--text-muted);
+}
+
+.app-user {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.page {
+  width: 100%;
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) var(--space-6);
+}
+
+.page-narrow {
+  max-width: 480px;
+}
+
+/* ---------- blocks ---------- */
+
+/* The transparent edge shows up in forced-colours mode, where the fill alone would vanish. */
+.card,
+.notice {
+  border: 1px solid transparent;
+}
+
+.card {
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+form.card {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4);
+}
+
+.notice {
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+/* One column on phones; sign-in beside the demo accounts when there is room. */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 480px);
+  align-items: start;
+  gap: var(--space-6);
+}
+
+.split h2:first-child {
+  margin-top: 0;
+}
+
+.after-split {
+  margin-top: var(--space-5);
+}
+
+@media (min-width: 760px) {
+  .split {
+    grid-template-columns: repeat(2, minmax(0, 440px));
+  }
+}
+
+/* ---------- controls ---------- */
+
+label {
+  margin-bottom: var(--space-1);
+  font-weight: 500;
+}
+
+input {
+  width: 100%;
+  min-height: 40px;
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  caret-color: var(--action);
+  font: inherit;
+}
+
+input[aria-invalid='true'] {
+  border: 2px solid var(--text);
+}
+
+.form-error {
+  color: var(--danger-text);
+  font-weight: 500;
+}
+
+.button {
+  min-height: 36px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.button-primary {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--on-action);
+  font-weight: 500;
+}
+
+.button:active,
+.account:active {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .button:hover {
+    border-color: var(--text);
+  }
+
+  .button-primary:hover {
+    border-color: var(--action-hover);
+    background: var(--action-hover);
+  }
+
+  .account:hover code {
+    text-decoration: underline;
+  }
+}
+
+.account-list {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.account-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.account code {
+  color: var(--action);
+}
+
+.account span,
+.hint {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+/* ---------- certificate check ---------- */
+
+.result {
+  margin-bottom: var(--space-3);
+  padding: var(--space-4);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.status svg {
+  flex-shrink: 0;
+}
+
+.status-cut {
+  stroke: var(--surface);
+}
+
+.status-ok {
+  color: var(--ok-text);
+}
+
+.status-bad {
+  color: var(--danger-text);
+}
+
+.status-warn {
+  color: var(--warn-text);
+}
+
+.status-none {
+  color: var(--text-muted);
+}
+
+/* The number being checked, set like an entry in a register: compare it with the paper. */
+.register {
+  margin: var(--space-4) 0 0;
+  padding-block: var(--space-3);
+  border-block: 1px solid var(--line);
+}
+
+.register span {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+.register code {
+  font-size: var(--text-xl);
+}
+
+.facts {
+  margin: var(--space-3) 0 0;
+}
+
+.facts dt {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+.facts dd {
+  margin: 0 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.facts dd:last-child {
+  margin-bottom: 0;
+}
+
+#certificate-number {
+  font-family: var(--font-mono);
+  font-variant-numeric: slashed-zero;
+}
+
+@media (pointer: coarse) {
+  .button,
+  input {
+    min-height: 44px;
+  }
+
+  .button-primary {
+    min-height: 52px;
+  }
+
+  a {
+    padding-block: 10px;
+  }
+}
