@@ -180,6 +180,25 @@ describe.skipIf(!integration)('batch service against Postgres', () => {
     expect((await get(centre, `/batches/${batchId}`)).body).toMatchObject({ status: 'RETURNED', lastReason: 'wrong course' });
   });
 
+  it('lets the state office find a batch after approving it, and never a draft', async () => {
+    const { centre, state, officer } = people();
+    const courseId = await newCourse();
+    const draft = (await upload(centre, courseId)).body as BatchView;
+    const { batchId } = (await upload(centre, courseId)).body as BatchView;
+    await submit(centre, batchId).expect(200);
+    await deliver('BatchDistrictApproved', batchId, 1, { batchId, approverIds: [officer(1).sub, officer(2).sub] });
+    await deliver('BatchApproved', batchId, 2, {
+      batchId,
+      submissionVersion: 1,
+      districtApproverIds: [officer(1).sub, officer(2).sub],
+      stateApproverId: state.sub,
+    });
+
+    const listed = (await get(state, '/batches').expect(200)).body as BatchView[];
+    expect(listed.find((b) => b.batchId === batchId)).toMatchObject({ status: 'STATE_APPROVED' });
+    expect(listed.map((b) => b.batchId)).not.toContain(draft.batchId);
+  });
+
   it('keeps batches from other centres, districts and roles', async () => {
     const mine = people();
     const other = people();
