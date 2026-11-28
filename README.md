@@ -21,7 +21,7 @@ Requirement wording summarised from the SkillPass brief.
 | 1 | Public GitHub repo with source, Dockerfiles, Docker Compose and automated tests | Planned | this repo |
 | 2 | README that starts with a requirements note, then architecture, service boundaries, events and decisions | Planned (draft) | this file |
 | 3 | Local setup from a fresh clone that loads demo data and runs the tests | Planned | [docs/SETUP.md](docs/SETUP.md) |
-| 4 | `DEPLOYMENT.md`: production plan, scaling, failures, cost | Planned | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
+| 4 | `DEPLOYMENT.md`: production plan, scaling, failures, cost | Doc-only (a plan; not deployed or load-tested) | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 | 5 | API docs: partner and public APIs, auth, examples, error codes, rate limits, webhook signatures, event catalogue | Planned (draft) | [docs/API.md](docs/API.md), [docs/EVENTS.md](docs/EVENTS.md) |
 | 6 | Video of at most 2 minutes: architecture, one certificate from approval to verification, a service failing | Planned | link added at submission |
 
