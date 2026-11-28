@@ -21,6 +21,7 @@ import { rebuildReadModel } from '../src/rebuild';
 import { seedDemoPartners } from '../src/seed';
 import { requeueFailedWebhooks, startWebhookWorker } from '../src/webhooks/outgoing';
 import { verifyNumbers } from '../src/verify';
+import { lockTestInfra } from './test-lock';
 
 const enabled = process.env.DIVA_INTEGRATION === '1';
 const DATABASE_URL = process.env.TEST_DATABASE_URL || 'postgres://localhost:5432/diva_iv';
@@ -45,6 +46,7 @@ describe.skipIf(!enabled)('verification against real Postgres and Redis', () => 
   let app: ReturnType<typeof createVerificationApp>;
   let hooksPort: number;
   let sequence = 0;
+  let unlock: (() => Promise<void>) | undefined;
   const startConsumer = () => (consumer = consume({ db, service: 'verification', handlers: verificationHandlers, ...consumeOptions }));
 
   beforeAll(async () => {
@@ -55,6 +57,7 @@ describe.skipIf(!enabled)('verification against real Postgres and Redis', () => 
     }
     opened = createDb('verification');
     db = opened.db;
+    unlock = await lockTestInfra(opened.pool);
     await migrate(opened.pool);
     await opened.pool.query(
       `TRUNCATE verification.cert_status, verification.partner_checks, verification.webhook_deliveries,
@@ -80,10 +83,11 @@ describe.skipIf(!enabled)('verification against real Postgres and Redis', () => 
       limiter: createRedisRateLimiter(redis, { capacity: 1000, refillPerSec: 1000 }),
     });
     startConsumer();
-  });
+  }, 300_000); // may wait for another session's test run
 
   afterAll(async () => {
     await consumer?.stop();
+    await unlock?.();
     await opened?.pool.end();
     await getRedis().quit();
   });

@@ -2,7 +2,7 @@
 
 This page covers the **public** API (anyone, no login), the **partner** API (API key) and the **internal** APIs that the web app uses (signed-in staff). The source of truth is [`packages/contracts/src/http.ts`](../packages/contracts/src/http.ts) and [`packages/contracts/src/config.ts`](../packages/contracts/src/config.ts). If this page and the code disagree, the code is right.
 
-> **Status:** written from the contract, plus the planned demo users, partner keys, webhook secrets, rate limit and retry values. The endpoints are still being built and none of the examples has been run against a live service; the example responses are illustrations. See the requirements note in the [README](../README.md#1-requirements-note) for what is merged and tested.
+> **Status:** checked against the code on `main` on 28 November 2026. The main path (sign-in, upload, approvals, certificates, public and partner checks, cancel, webhook) was run by hand on the Docker stack that day. The curl lines on this page have not each been run, and the example responses are illustrations. The [requirements note](../README.md#1-requirements-note) says what is tested.
 
 Events between services are documented separately in [EVENTS.md](EVENTS.md).
 
@@ -21,7 +21,7 @@ Events between services are documented separately in [EVENTS.md](EVENTS.md).
 
 ### Base URLs (local)
 
-These are the ports each service listens on when you run it directly in development. **The full Docker Compose stack is planned to expose only the web app (`5173`) and verification (`4004`) to your machine.** On that stack, the verification examples work as written; the examples for ports 4000–4003 and 4090 need the services run directly. How to reach them through the full stack is **to be confirmed**.
+`docker compose` publishes every service on these ports, by default on your own machine only (`127.0.0.1`).
 
 | Service | URL | Who calls it |
 |---|---|---|
@@ -30,7 +30,20 @@ These are the ports each service listens on when you run it directly in developm
 | workflow | `http://localhost:4002` | web app |
 | issuance | `http://localhost:4003` | web app; certificate PDF links |
 | **verification** | `http://localhost:4004` | **public, employers, partners** |
-| simulators | `http://localhost:4090` | tests only |
+| simulators | `http://localhost:4090` | tests and demos only |
+| web app | `http://localhost:5173` | people; also forwards to the services |
+
+The web app forwards these prefixes to a service and removes the prefix, so a browser needs one address:
+
+| Prefix on `http://localhost:5173` | Service |
+|---|---|
+| `/api/identity` | identity |
+| `/api/batch` | batch |
+| `/api/workflow` | workflow |
+| `/api/issuance` | issuance |
+| `/api/verify` | verification |
+
+So `http://localhost:5173/api/verify/verify/DIVA-2026-000123` is the same as `GET /verify/DIVA-2026-000123` on verification.
 
 The curl examples use bash quoting. In Windows PowerShell, call `curl.exe` (not the `curl` alias) and put JSON bodies in a file and pass `-d "@body.json"`.
 
@@ -141,11 +154,19 @@ curl -s http://localhost:4004/verify/DIVA-2026-000123
 
 This response never contains the holder's full name, phone number or marks, only the masked name.
 
-### `GET /certificates/:number/pdf` (issuance, port 4003)
-No login. Returns the certificate as a PDF. The QR code on it opens the verify page for that number.
+### `GET /certificates/:number/pdf?t=<token>` (issuance, port 4003)
+No login: **the token is the permission**. Each certificate has its own random token, sent only inside the holder's WhatsApp or SMS link, which has the form
+
+```
+<PUBLIC_WEB_URL>/api/issuance/certificates/<number>/pdf?t=<token>
+```
+
+A missing or wrong token and an unknown number all answer `404 NOT_FOUND`, so walking certificate numbers reveals nothing. The PDF is produced at the moment you open it: a cancelled or replaced certificate is printed as **not valid**. Its QR code opens `<PUBLIC_WEB_URL>/verify/<number>`. `PUBLIC_WEB_URL` defaults to `http://localhost:5173`. The PDF fonts cover Latin letters only.
+
+In the demo, the links "sent" to candidates can be read from the simulator: `GET http://localhost:4090/sent`.
 
 ### `GET /.well-known/jwks.json` (issuance, port 4003)
-No login. The Ed25519 public key that signs every credential. Anyone can use it to check a certificate's signed JSON (`credentialJws`, a compact JWS with `alg: EdDSA`) offline. Verification gets the same key from its configuration, so it does not depend on issuance being up.
+No login. Returns `{ "keys": [ ... ] }` with the Ed25519 public key that signs every credential. Anyone can use it to check a certificate's signed JSON (`credentialJws`, a compact JWS with `alg: EdDSA`) offline. Verification gets the same key from its configuration, so it does not depend on issuance being up.
 
 ---
 
@@ -192,15 +213,17 @@ Retry-After: 1
 { "error": { "code": "RATE_LIMITED", "message": "..." } }
 ```
 
-Wait at least that long before retrying. Retrying sooner gets another 429.
+Wait at least that long before retrying.
+
+If Redis, which holds the rate limits, cannot be reached, the partner API answers `503 UNAVAILABLE`. The public `GET /verify` does not use it.
 
 ---
 
 ## 5. Partner webhooks and signatures
 
-When a certificate that **your key has checked** is cancelled or replaced, DIVA sends a webhook to your registered URL. If your endpoint does not answer with a 2xx, DIVA retries with backoff (see [Retries](#retries)).
+When a certificate that **your key has checked** is cancelled or replaced, DIVA sends a webhook to your registered URL. (If your check already showed it as cancelled or replaced, there is nothing new to tell you.) If your endpoint does not answer with a 2xx, DIVA retries with backoff (see [Retries](#retries)).
 
-Your webhook URL and secret are set up together with your API key. In this build they come from the seed data; the demo secrets are `test-webhook-secret-a` and `test-webhook-secret-b`.
+Your webhook URL and secret are set up together with your API key. In this build they come from the seed data: the demo secrets are `test-webhook-secret-a` and `test-webhook-secret-b`, and the demo URLs point at the simulator (`GET http://localhost:4090/partner-hooks/test-partner-a` shows what arrived).
 
 ### Request
 
@@ -225,12 +248,12 @@ x-diva-signature: sha256=5c8f...e1
 
 | | Value |
 |---|---|
-| Attempts | 8 in total; the first is sent at once |
-| Wait before each retry | 2, 4, 8, 16, 32, 64, 128 seconds (never more than 5 minutes) |
+| Attempts | 300 in total; the first is sent at once |
+| Wait between attempts | 2 s, doubling each time, never more than 5 minutes: about 24 hours in all |
 | Timeout per attempt | 5 seconds |
-| Success | any 2xx |
+| Success | any 2xx. Redirects are not followed |
 
-All eight attempts fall within about five minutes. Treat webhooks as a prompt, not as your only record: after a longer outage, check your numbers again with `POST /partner/verify`.
+After the last attempt the notice is kept, marked `FAILED`, and the operator can queue it again (`npm run requeue-webhooks -w @diva/verification`). After a long outage, you can also check your numbers again with `POST /partner/verify`.
 
 ### Checking the signature
 
@@ -325,7 +348,7 @@ TOKEN=$(curl -s -X POST http://localhost:4000/auth/login \
 # Pick ids from these two lists and paste them in.
 curl -s http://localhost:4001/courses -H "Authorization: Bearer $TOKEN"
 COURSE_ID=paste-a-courseId-here
-curl -s "http://localhost:4001/batches?mine=1" -H "Authorization: Bearer $TOKEN"
+curl -s http://localhost:4001/batches -H "Authorization: Bearer $TOKEN"
 BATCH_ID=paste-a-batchId-here
 ```
 
@@ -340,11 +363,15 @@ BATCH_ID=paste-a-batchId-here
 | Method | Path | Role | Body | Returns |
 |---|---|---|---|---|
 | GET | `/courses` | signed in | | `Course[]` |
-| POST | `/courses/:courseId/rules` | STATE_OFFICER | `{ minAttendancePct, minMarks }` | `RuleVersion` (a new version; decisions already made keep theirs) |
-| POST | `/batches` | CENTRE | multipart: `file` (CSV), `courseId` | `201 BatchView`, or `422` with every bad row; **nothing is saved** if any row is bad |
-| GET | `/batches?mine=1` | signed in | | `BatchView[]` |
-| GET | `/batches/:batchId` | signed in | | `BatchView` |
+| POST | `/courses/:courseId/rules` | STATE_OFFICER | `{ minAttendancePct, minMarks }` | `201 RuleVersion` (a new version; decisions already made keep theirs) |
+| POST | `/batches` | CENTRE | multipart: `file` (CSV, at most 1 MB), `courseId` | `201 BatchView` with status `DRAFT`, or `422` with every bad row; **nothing is saved** if any row is bad |
+| GET | `/batches` | signed in | | `BatchView[]`, limited to what you may see |
+| GET | `/batches/:batchId` | signed in | | `BatchView`; `403` if it is not yours to see |
 | POST | `/batches/:batchId/submit` | CENTRE | | `BatchView` with status `SUBMITTED` (sends it for approval) |
+
+**Who sees which batch:** a centre sees its own, drafts included; a district officer sees submitted batches of their district; the state office sees every submitted batch, whatever its status now.
+
+**Submitting** works on a `DRAFT` or `RETURNED` batch, otherwise `409`. A draft keeps the decisions made at upload. A returned batch is decided again under the current rules.
 
 **CSV format.** A header row with exactly these column names, then one row per candidate:
 
@@ -414,8 +441,8 @@ BatchView   = {
 | GET | `/queue` | DISTRICT_OFFICER, STATE_OFFICER | | `QueueItem[]`: own district, own stage only |
 | POST | `/batches/:batchId/decision` | DISTRICT_OFFICER, STATE_OFFICER | `{ action, reason? }` | `WorkflowView` |
 | GET | `/batches/:batchId/history` | signed in | | `AuditEntry[]` |
-| POST | `/delegations` | DISTRICT_OFFICER | `{ toOfficerId, validTo }` | planned (P1) |
 
+- Delegation (`POST /delegations`, for an officer on leave) and the quality-review stage are **designed, not built**.
 - `action` is `approve`, `reject` or `return`. `reason` is required for `reject` and `return`: at least 3 characters, not counting surrounding spaces.
 - A batch needs **two different district officers** to approve before it moves to the state office.
 - **One** officer's `return` or `reject` closes the stage at once. An approval cannot be changed on the same submission.
@@ -435,6 +462,7 @@ curl -s -X POST "http://localhost:4002/batches/$BATCH_ID/decision" \
 ```ts
 QueueItem    = { batchId, district, courseName, candidates, eligible, stage: 'DISTRICT' | 'QUALITY' | 'STATE', votes, submittedAt }
 WorkflowView = { batchId, status, votes: { officerId, at }[] }
+// history is visible to the state office, the district's officers and the centre that owns the batch
 AuditEntry   = { at, actorId, action, stage, reason?, ruleVersion? }
 ```
 
@@ -442,11 +470,16 @@ AuditEntry   = { at, actorId, action, stage, reason?, ruleVersion? }
 
 | Method | Path | Role | Body | Returns |
 |---|---|---|---|---|
-| GET | `/certificates?batchId=` | signed in | | `CertificateView[]` |
-| GET | `/certificates/:number/pdf` | none | | PDF ([section 3](#3-public-api-verification)) |
+| GET | `/certificates?batchId=` | signed in | | `CertificateView[]`, scoped (below) |
+| GET | `/certificates/:number/pdf?t=` | none (token) | | PDF ([section 3](#3-public-api-verification)) |
 | POST | `/certificates/:certificateId/cancel` | STATE_OFFICER | `{ reason }` | `CertificateView` |
 | POST | `/certificates/:certificateId/replace` | STATE_OFFICER | `{ fullName?, reason }` | `CertificateView` of the **new** certificate |
 | GET | `/.well-known/jwks.json` | none | | the public signing key |
+
+- A centre may list only its own batches' certificates and a district officer only their district's (otherwise `403`); the state office and quality reviewers may list any. A batch issuance has not heard of gives an empty list.
+- `reason` is 3 to 500 characters. Cancelling or replacing a certificate that is not `VALID` gives `409`.
+- Replacing issues a new certificate and marks the old one `REPLACED`, pointing to the new number.
+- Delivery: WhatsApp first, then SMS; up to 5 attempts with waits of 1, 2, 4 and 8 seconds, then `FAILED`.
 
 ```ts
 CertificateView = {
@@ -467,10 +500,10 @@ WhatsApp, SMS and partner systems are not provided by the brief, so a simulator 
 |---|---|---|
 | POST | `/whatsapp/send` | `{ to, certificateNumber, link, idempotencyKey }` → `200 { messageId }`, or a 5xx, or hangs, depending on the mode |
 | POST | `/sms/send` | same body |
-| POST | `/control/:provider` | `provider` = `whatsapp`, `sms` or `partner`; body `{ mode, failRate? }`, where `mode` is `ok`, `fail`, `timeout`, `delay` or `offline` |
-| GET | `/sent` | every message received (proves exactly one successful delivery per certificate) |
+| POST | `/control/:provider` | `provider` = `whatsapp`, `sms` or `partner`; body `{ mode, failRate?, delayMs? }`, where `mode` is `ok`, `fail`, `timeout`, `delay` or `offline` |
+| GET | `/sent` | every message delivered. Like a real provider, a repeated `idempotencyKey` on the same channel is not delivered twice; it is counted in `repeats` |
 | POST | `/partner-hooks/:partnerId` | fake partner webhook receiver |
-| GET | `/partner-hooks/:partnerId` | what that fake partner received |
+| GET | `/partner-hooks/:partnerId` | what that fake partner received: the raw body and the two `x-diva-*` headers. Restarting the simulators forgets everything |
 
 ```bash
 # take WhatsApp offline, so delivery falls back to SMS

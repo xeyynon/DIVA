@@ -62,13 +62,13 @@ flowchart TB
 
 ## 3. What we measured
 
-Node 20.20.2, AMD Ryzen 9 5900HS, one process, other programs running, 3 runs of 3,000 signatures and checks and 200 PDFs each. No database or network was involved. These show CPU cost only; they are **not** service throughput.
+Node 20.20.2, AMD Ryzen 9 5900HS, one process, other programs running, 3 runs of 3,000 signatures and checks and 200 PDFs each. The PDF timing uses the repository's own renderer (`services/issuance/src/pdf.ts`). No database or network was involved. These show CPU cost only; they are **not** service throughput.
 
 | Operation | Measured |
 |---|---|
 | Sign one credential (Ed25519, `jose`) | 0.10 – 0.12 ms |
 | Check one signature | 0.15 – 0.19 ms |
-| Render a plain one-page PDF with a QR code (`pdfkit`, `qrcode`) | 4.1 – 5.8 ms, 3.1 KB |
+| Render one certificate PDF with its QR code | 25 – 34 ms, 8.7 KB |
 | Signed credential (JWS) size | 653 bytes |
 | `CertificateIssued` event | 1,320 bytes |
 | `CertificateDelivered` event | 377 bytes |
@@ -82,7 +82,9 @@ Sample names were short; real events will be somewhat larger.
 
 ### CPU
 - Signing: 60,000 × 0.12 ms = **7 seconds** of one core. Not a constraint.
-- PDFs: 60,000 × 6 ms = **6 core-minutes** for the plain page. A real template with fonts and images might cost 10 times more (**assumed**): 60 core-minutes, so 4 workers finish in about 15 minutes.
+- PDFs: 60,000 × 30 ms = **30 core-minutes** for the whole peak hour.
+
+**Today** a PDF is not generated in advance: issuance renders it when the candidate opens the link, and stores nothing. The work therefore spreads over however long candidates take to open their messages; even if all did so within the hour, 16.7/s × 30 ms is half of one core. Rendering shares a process with the issuance API, so at higher load it belongs in its own containers. If the programme needs all 60,000 files produced within the hour, 2 render workers finish in 15 minutes.
 
 ### Messages
 Calls in flight = rate × provider response time. At 16.7/s:
@@ -150,7 +152,8 @@ The limit counts **requests**: a burst of 20, then 10 a second, whatever each ho
 **Today** no stream, outbox or inbox is ever trimmed.
 
 - **Redis streams:** about 1,320 + 377 + 11,351 / 75 ≈ **1.85 KB of events per certificate**. Doubled for Redis overhead (**assumed**): about 220 MB for a peak hour, 530 MB for an ordinary year (144,000 certificates). Redis runs with `noeviction`, so a full instance refuses writes.
-- **Plan:** trim stream entries older than 7 days and never beyond the slowest consumer group; delete published outbox rows and old inbox rows after 30 days. The 30 days is also how far back events can be replayed ([section 8](#8-failures)), and an inbox row must outlive any replay of its event.
+- **What must be kept:** state is rebuilt from events. **Today** the rebuild tool replays the issuance **stream** from its first entry, and replaces verification's answers with what it finds. It refuses to run on an empty stream, but **it cannot tell that a stream is incomplete**: rebuilding from a trimmed or partly lost stream would drop certificates.
+- **Plan:** outbox rows are the permanent record and are never deleted (about 1.85 KB per certificate, 270 MB a year; move old rows to cheaper storage). The batch and workflow streams may be trimmed after 7 days, never beyond the slowest consumer group. **Do not trim the issuance stream** until rebuild reads from the issuance outbox instead; until then size Redis for it (1,320 + 377 bytes, doubled: about 0.5 GB for each ordinary year). Inbox rows may be removed after 90 days, and then nothing older than that is replayed.
 
 ---
 
@@ -177,14 +180,14 @@ Messages are the slowest step, set by the provider. To drain faster: add workers
 | What fails | What happens | Recovery |
 |---|---|---|
 | **Redis unavailable** | Approvals and uploads still succeed: events wait in the outbox. Consumers, delivery and webhooks pause. Public lookups keep answering from the database, but **a cancellation made now shows only after Redis returns**. The partner API answers `503` quickly, because it cannot check the rate limit (**Today**) | Automatic: relays retry, consumers reconnect |
-| **Redis data lost** | Streams and queued jobs are gone. Delivery and webhook jobs are re-created from database rows (**Today**). Events already marked as published but not yet consumed are missing | Replay from each producer's outbox: set `published_at` to `NULL` for rows since before the loss. Consumers drop repeats through the inbox and consumer groups are re-created. **This procedure has not been tested** |
+| **Redis data lost** | Streams and queued jobs are gone. Delivery and webhook jobs are re-created from database rows (**Today**). Events already marked as published but not yet consumed are missing | Replay from each producer's outbox: set `published_at` to `NULL` for rows since before the loss (**all** issuance rows, so that the stream is complete again before any rebuild). Consumers drop repeats through the inbox and consumer groups are re-created. **This procedure has not been tested** |
 | **Redis memory full** | Publishing is refused; events stay in the outbox | Trim streams or enlarge the node |
 | **Cache** | There is no separate cache. Redis holds streams, job queues and rate-limit buckets | as above |
 | **A service crashes while handling an event** | Its transaction rolls back; the event stays pending and another instance takes it after 30 s | Automatic |
 | **An event that can never be valid** | Moved to the dead-letter stream `diva.events.dead` | A person inspects it |
 | **Approval services down** | Verification is unaffected: it holds its own data. Events wait | Automatic |
 | **Core database down** | Core services answer `503`. In production verification keeps working on its own database | Fail over to the standby |
-| **Verification database down** | Lookups fail. Certificates are still issued; events wait | Fail over; if data is lost, restore the backup and replay. A rebuild tool is not part of this submission's tested features |
+| **Verification database down** | Lookups fail. Certificates are still issued; events wait | Fail over. If the certificate answers are lost, `npm run rebuild -w @diva/verification` replays the issuance stream (**Today**; integration test "scenario 11" in `services/verification/test`). Partner keys, partner check records and webhook history are **not** rebuilt this way: restore them from backup |
 | **WhatsApp down** | SMS is used (**Today**) | Automatic |
 | **Both message providers down** | **Weak today:** a certificate is marked `FAILED` after 5 attempts, with waits of 1, 2, 4 and 8 s. That is about 15 s if calls fail at once, or about 65 s if they time out. There is no re-send command | Before production: pause the queue while a provider is failing, retry over hours, and add a re-send command |
 | **A partner's endpoint down** | Webhooks retry for about 24 hours: 300 attempts, delays doubling from 2 s to at most 5 minutes (**Today**) | A `FAILED` notice is kept; `services/verification/scripts/requeue-webhooks.ts` queues it again (**Today**) |
@@ -201,6 +204,7 @@ Messages are the slowest step, set by the provider. To drain faster: add workers
 | Rate limit per partner, shared by all instances, `429` with `Retry-After` | **Today** (see the sizing gap in [section 5](#5-verification-and-partners)) |
 | At most 1,000 numbers per call; JSON bodies at most 1 MB | **Today** |
 | Webhooks signed with HMAC-SHA256 and a timestamp; redirects not followed | **Today** |
+| PDF only with that certificate's random download token; certificate lists limited to what the caller may see | **Today** |
 | **Per-address limit on the public `GET /verify`** | **Not built.** Needed: certificate numbers are sequential, so anyone can walk them and collect masked names and courses. Start at 10/s per address at the firewall (**assumed**) |
 | TLS, web firewall, request logging at the edge | plan |
 | Key issue, rotation and revocation for partners | not built |
@@ -213,7 +217,7 @@ Messages are the slowest step, set by the provider. To drain faster: add workers
 - **The credential** is a signed JSON document (about 650 bytes), stored by issuance and copied into verification's table. Verification shows nothing as valid unless the signature checks out (**Today**).
 - **Signing key:** today an environment variable. In production, a secrets manager or a key service, with access limited to issuance. Verification needs only the public key.
 - **Key rotation:** every signature carries a key id. Before rotating, verification must accept several public keys at once; today it is configured with one.
-- **PDFs** are not claimed as part of this submission. Plan: **render on download** rather than store; at about 6 ms for a plain page this is cheap and cannot go stale. If they must be stored: private object storage with short-lived links. At an **assumed** 100 KB each, 144,000 a year is 14 GB; a peak hour is 6 GB.
+- **PDFs (Today):** rendered on request from the issuance database and not stored, so a cancelled or replaced certificate prints as not valid. Keep this in production: nothing to store, nothing stale. Two limits: no PDF while issuance is down (verification is unaffected), and the built-in fonts cover Latin letters only, so names in other scripts need an embedded font. If files must be archived: private object storage with short-lived links; 8.7 KB each is about 1.25 GB a year, 0.5 GB for a peak hour.
 - **Download access (Today):** the PDF link carries a random token sent only to the candidate; the number alone is not enough.
 - **Personal data:** names and phone numbers are in the databases and inside events. Encrypt at rest, restrict database access per service, trim events as in [section 6](#6-scaling-and-bottlenecks), and set the retention period with the programme.
 - **Backups:** point-in-time recovery for both databases, with a restore rehearsed every quarter (**proposed**).
@@ -273,7 +277,8 @@ In the order we would do it:
 1. Count the partner rate limit in numbers, and limit public lookups per address.
 2. Make delivery survive a provider outage: pause, retry for hours, re-send.
 3. Give verification its own database server.
-4. Trim streams, outbox and inbox; write and rehearse the replay procedure.
+4. Make rebuild read from the issuance outbox, then archive and trim; write and rehearse the replay procedure.
 5. Metrics and the alerts in section 11.
 6. Load tests to replace every **assumed** capacity figure, starting with lookups per container and the relay.
 7. Connection pooling, secrets manager, key rotation, partner key management.
+8. Embed a font that covers local scripts in the certificate PDF.
