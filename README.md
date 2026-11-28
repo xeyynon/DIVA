@@ -12,7 +12,7 @@ Requirement wording summarised from the SkillPass brief.
 
 **Status words:** **Built** = on `main`, with the named test passing Â· **Partial** = some of it works, the gap is named Â· **Written** = a document that exists Â· **Doc-only** = designed on paper, not built Â· **Not built**.
 
-**How far "Built" goes.** The named tests ran against real Postgres and Redis on `main` on 28 November 2026 at 11:15, and passed. They run the service code inside the test process (the crash test also starts and kills a separate worker process); they do not stop Docker containers. Separately, the main path was run by hand on the Docker stack at 11:18 (see [Quick start](#5-quick-start)). In the same test run one other test, an end-to-end workflow stream test, timed out once and then passed when repeated; it is not used as evidence below.
+**How far "Built" goes.** The named tests ran against real Postgres and Redis on `main` on 28 November 2026 and passed (runs at 11:15 and, except where a row says otherwise, about 11:24). They run the service code inside a test process; they do not stop Docker containers. Separately, the main path was run by hand on the Docker stack the same morning (see [Quick start](#5-quick-start)).
 
 ### 1.1 Submission checklist
 
@@ -20,7 +20,7 @@ Requirement wording summarised from the SkillPass brief.
 |---|---|---|---|
 | 1 | Public GitHub repo with source, Dockerfiles, Docker Compose and automated tests | Built | this repo: `services/`, `docker/`, `docker-compose.yml` |
 | 2 | README that starts with a requirements note, then architecture, service boundaries, events and decisions | Written | this file |
-| 3 | Local setup from a fresh clone that loads demo data and runs the tests | Partial: commands exist; a fresh clone on a clean machine has not been checked | [docs/SETUP.md](docs/SETUP.md) |
+| 3 | Local setup from a fresh clone that loads demo data and runs the tests | Partial: a fresh clone from GitHub started with one command and ran the main path by script (28 November, about 11:20, on a team laptop with cached Docker images). A clean machine has not been checked | [docs/SETUP.md](docs/SETUP.md) |
 | 4 | `DEPLOYMENT.md`: production plan, scaling, failures, cost | Doc-only (a plan; not deployed or load-tested) | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 | 5 | API docs: partner and public APIs, auth, examples, error codes, rate limits, webhook signatures, event catalogue | Written | [docs/API.md](docs/API.md), [docs/EVENTS.md](docs/EVENTS.md) |
 | 6 | Video of at most 2 minutes: architecture, one certificate from approval to verification, a service failing | Not yet recorded | link added at submission |
@@ -32,8 +32,8 @@ Requirement wording summarised from the SkillPass brief.
 | 1 | A sheet has invalid rows: exact errors, no partial batch | Built | batch: `scenario-1: a sheet with 3 bad rows returns 3 RowErrors and saves nothing` |
 | 2 | The pass mark changes: earlier decisions keep their rule version | Built | batch: `scenario-2: a new rule version changes new decisions only; earlier batches keep theirs` |
 | 3 | Two officers approve at the same moment: advances once | Built | workflow: `scenario-3: officers approving at the same instant advance the batch exactly once (20 runs)` |
-| 4 | 75 approved: exactly one certificate and one successful delivery each | Built, with a limit | issuance: `scenario 4/5: worker killed mid-way and restarted, exactly one certificate and one successful send each`, against a fake provider. **If both providers stay down, a delivery is marked failed after about 15â€“65 seconds and is not re-sent** |
-| 5 | A worker crashes half-way: resumes, nothing missing or duplicated | Built | the same test; it kills the delivery worker process |
+| 4 | 75 approved: exactly one certificate and one successful delivery each | Partial | Works on the running stack (68 eligible: 68 certificates, 68 sends, checked by hand 11:17). The crash-recovery test (issuance: `scenario 4/5: worker killed mid-way and restarted, …`) is not stable yet. **If both providers stay down, a delivery is marked failed after about 15–65 seconds and is not re-sent** |
+| 5 | A worker crashes half-way: resumes, nothing missing or duplicated | Partial | The same test, which kills the delivery worker process, is not stable yet |
 | 6 | The approval service is down for 10 minutes: verification works, nothing lost | Built | verification: `scenario 6: answers with every other service down; events sent meanwhile are processed after restart`. The test does not wait 10 minutes |
 | 7 | Cancellation: verify reflects it, partners are told even after their downtime | Built | verification: `verify shows it at once; the signed webhook arrives once when the partner is back`. Retries last about 24 hours |
 | 8 | Correction: replacement valid, old one marked replaced | Partial: state office API only; no correction request from candidates, no screen | issuance: `replacing marks the old one REPLACED and points to one new valid certificate` |
