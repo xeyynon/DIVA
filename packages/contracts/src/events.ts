@@ -6,6 +6,9 @@
 //  2. tolerate out-of-order events: apply an event to a row only if event.aggregate_version is greater
 //     than the version already stored for that aggregate (store it);
 //  3. never publish directly: write to its own outbox table in the same transaction, a relay publishes.
+//  4. if a handler throws (or a prerequisite event has not arrived yet), the transaction rolls back and the
+//     event stays unacked; consume() reclaims and retries it later. Events on DIFFERENT streams have no
+//     ordering guarantee between them (e.g. BatchApproved can arrive before the BatchSubmitted it approves).
 import { z } from 'zod';
 import { SERVICES } from './config';
 
@@ -71,6 +74,9 @@ export const BatchDistrictApproved = z.object({ batchId: z.string(), approverIds
 /** Final approval by the state office. Issuance acts on this one only. */
 export const BatchApproved = z.object({
   batchId: z.string(),
+  // aggregate_version of the BatchSubmitted that was approved. Issuance issues only once it holds that
+  // exact candidate list; until then it throws so the event is retried (rule 4 above).
+  submissionVersion: z.number().int().positive(),
   districtApproverIds: z.array(z.string()),
   stateApproverId: z.string(),
 });
