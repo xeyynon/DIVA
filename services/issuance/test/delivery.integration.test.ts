@@ -71,6 +71,9 @@ describe.skipIf(!enabled)('delivery against real Postgres and Redis', () => {
         DELIVERY_LOCK_MS: '1500',
         DELIVERY_SWEEP_MS: '200',
         DELIVERY_BASE_DELAY_MS: '100',
+        // A message caught by a kill is retried on its own channel until the last attempt. With 30% refusals, 8 attempts
+        // make a run that reaches that fallback (and a second message) about 1 in 5,000 per caught message.
+        DELIVERY_ATTEMPTS: '8',
       },
     });
     children.push(child);
