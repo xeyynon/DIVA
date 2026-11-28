@@ -5,6 +5,7 @@ import { batchSubmissions, certificates } from './db/schema';
 import { eligibleCandidates } from './domain/certificate';
 import type { IssuerKey } from './domain/credential';
 import { insertCertificate } from './issue';
+import { recordWithheld, validHolder } from './withheld';
 
 export function issuanceHandlers(deps: { issuer: IssuerKey; now?: () => Date }): EventHandlers {
   const now = deps.now ?? (() => new Date());
@@ -39,7 +40,12 @@ export function issuanceHandlers(deps: { issuer: IssuerKey; now?: () => Date }):
       if (eligible.length === 0) return;
       // Skip what already exists before drawing numbers; the unique indexes still guard against races.
       const existing = await tx
-        .select({ batchId: certificates.batchId, candidateId: certificates.candidateId, number: certificates.certificateNumber })
+        .select({
+          batchId: certificates.batchId,
+          candidateId: certificates.candidateId,
+          certificateNumber: certificates.certificateNumber,
+          holderName: certificates.holderName,
+        })
         .from(certificates)
         .where(
           and(
@@ -50,19 +56,16 @@ export function issuanceHandlers(deps: { issuer: IssuerKey; now?: () => Date }):
             ),
           ),
         );
-      const taken = new Map(existing.map((e) => [e.candidateId, e]));
+      // Certified by this batch already (the approval is being handled again), or by another one.
+      const issuedHere = new Set(existing.filter((e) => e.batchId === batchId).map((e) => e.candidateId));
+      const heldElsewhere = new Map(existing.filter((e) => e.batchId !== batchId).map((e) => [e.candidateId, e]));
       const issuedAt = now();
       let issued = 0;
       for (const candidate of eligible) {
-        const prior = taken.get(candidate.candidateId);
-        if (prior) {
-          if (prior.batchId !== batchId) {
-            log('issuance').warn('not issued: candidate already holds a valid certificate for this course', {
-              batchId,
-              candidateId: candidate.candidateId,
-              certificateNumber: prior.number,
-            });
-          }
+        if (issuedHere.has(candidate.candidateId)) continue;
+        const holder = heldElsewhere.get(candidate.candidateId);
+        if (holder) {
+          await recordWithheld(tx, batchId, candidate, holder);
           continue;
         }
         const row = await insertCertificate(
@@ -80,7 +83,13 @@ export function issuanceHandlers(deps: { issuer: IssuerKey; now?: () => Date }):
           },
           issuedAt,
         );
-        if (row) issued += 1;
+        if (row) {
+          issued += 1;
+          continue;
+        }
+        // Another approval certified this candidate while we were issuing; its transaction has committed by now.
+        const other = await validHolder(tx, candidate.candidateId, submission.courseId);
+        if (other && other.batchId !== batchId) await recordWithheld(tx, batchId, candidate, other);
         else log('issuance').warn('not issued: a certificate already exists', { batchId, candidateId: candidate.candidateId });
       }
       log('issuance').info('batch issued', { batchId, submissionVersion, eligible: eligible.length, issued });

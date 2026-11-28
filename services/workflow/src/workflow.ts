@@ -34,6 +34,7 @@ export async function getQueue(db: Db, user: JwtClaims): Promise<QueueItem[]> {
     stage,
     votes: cast.filter((v) => v.batchId === b.batchId && v.submissionVersion === b.submissionVersion).length,
     submittedAt: b.submittedAt.toISOString(),
+    submissionVersion: b.submissionVersion,
   }));
 }
 
@@ -57,6 +58,13 @@ export async function decideBatch(
     const open = openStage(batch.status);
     const voterIds = (await votesOf(tx, batch)).filter((v) => v.stage === open).map((v) => v.officerId);
     const decision = decide({ status: batch.status, district: batch.district, voterIds }, user, body);
+    // A decision made on an older submission must not count for this one. Someone who may not decide here
+    // at all is still told only that.
+    const seen = body.submissionVersion;
+    const refused = !decision.ok && decision.code === 'FORBIDDEN';
+    if (!refused && seen !== undefined && seen !== batch.submissionVersion) {
+      throw new HttpError(409, 'CONFLICT', 'This batch was resubmitted after you opened it; reload');
+    }
     if (!decision.ok) throw new HttpError(HTTP_STATUS[decision.code], decision.code, decision.message);
 
     const { submissionVersion, ruleVersionId, ruleVersion } = batch;

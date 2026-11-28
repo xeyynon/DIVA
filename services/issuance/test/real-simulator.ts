@@ -39,6 +39,11 @@ export async function startSimulator(options: { whatsappFailRate: number; answer
     new Promise((resolve) => (server.closeAllConnections(), server.close(resolve)));
   return {
     url,
+    /** The simulator's own switch: POST /control/:provider. */
+    control: async (provider: 'whatsapp' | 'sms', mode: 'ok' | 'fail') => {
+      const res = await post(`/control/${provider}`, JSON.stringify({ mode }));
+      if (!res.ok) throw new Error(`control ${provider} ${mode}: ${res.status}`);
+    },
     sent: async () => (await (await fetch(`${simUrl}/sent`)).json()) as SentMessage[],
     close: async () => void (await Promise.all([close(front), close(sim)])),
   };

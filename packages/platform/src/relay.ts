@@ -52,7 +52,7 @@ export function startRelay({ db, service, pollMs = 200 }: { db: Db; service: Pro
       try {
         sent = await publishBatch(db, service, publish);
       } catch (err) {
-        log(service).warn('outbox relay failed, will retry', { error: (err as Error).message });
+        log(service).warn('outbox relay failed, will retry', { error: err });
         wait = 1000;
       }
       if (sent === BATCH_SIZE || stopped) continue;

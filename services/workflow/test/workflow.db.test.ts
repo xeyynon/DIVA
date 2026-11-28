@@ -105,6 +105,46 @@ describe.skipIf(process.env.DIVA_INTEGRATION !== '1')('workflow service against 
   const statusOf = async (batchId: string) =>
     (await connection.db.select().from(batches).where(eq(batches.batchId, batchId)))[0]?.status;
 
+  it('IV-B3: an approval made on the old submission is refused after a resubmit', async () => {
+    const who = people();
+    const batchId = await submitted(who);
+    const opened = async (user: JwtClaims) =>
+      ((await get(user, '/queue').expect(200)).body as QueueItem[]).find((q) => q.batchId === batchId)!.submissionVersion;
+    const decideOn = (user: JwtClaims, submissionVersion: number, action = 'approve') =>
+      request(app)
+        .post(`/batches/${batchId}/decision`)
+        .set('authorization', bearer(user))
+        .send({ action, submissionVersion, ...(action === 'approve' ? {} : { reason: 'check the register' }) });
+
+    // Officer 3 opens submission 1; officer 2 returns it and the centre sends it again.
+    const seen = 1;
+    await decideOn(who.officer(2), seen, 'return').expect(200);
+    await submitted(who, batchId, 2, 2);
+
+    for (const action of ['approve', 'return', 'reject']) {
+      const stale = await decideOn(who.officer(3), seen, action);
+      expect(stale.status).toBe(409);
+      expect(stale.body.error).toMatchObject({
+        code: 'CONFLICT',
+        message: 'This batch was resubmitted after you opened it; reload',
+      });
+    }
+    // An officer of another district is still told nothing but "not yours".
+    await decideOn(who.officer(1, 'Elsewhere'), seen).expect(403);
+    expect((await events(batchId)).map((e) => e.type)).toEqual(['BatchReturned']);
+    expect(await statusOf(batchId)).toBe('SUBMITTED');
+
+    expect(await opened(who.officer(3))).toBe(2);
+    const fresh = await decideOn(who.officer(3), 2).expect(200);
+    expect(fresh.body.votes.map((v: { officerId: string }) => v.officerId)).toEqual([who.officer(3).sub]);
+    // A caller that sends no version is served as before.
+    await decide(who.officer(1), batchId).expect(200);
+    expect(await statusOf(batchId)).toBe('DISTRICT_APPROVED');
+    expect((await get(who.state(), '/queue').expect(200)).body).toContainEqual(
+      expect.objectContaining({ batchId, submissionVersion: 2 }),
+    );
+  });
+
   it('scenario-3: officers approving at the same instant advance the batch exactly once (20 runs)', async () => {
     const who = people();
     for (let run = 0; run < 20; run++) {
@@ -253,6 +293,7 @@ describe.skipIf(process.env.DIVA_INTEGRATION !== '1')('workflow service against 
         stage: 'DISTRICT',
         votes: 1,
         submittedAt: expect.any(String),
+        submissionVersion: 1,
       },
     ]);
     expect((await queue(who.state())).map((q) => q.batchId)).not.toContain(batchId);

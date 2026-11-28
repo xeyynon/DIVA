@@ -1,24 +1,6 @@
 import type { AuditEntry } from '@diva/contracts';
 import { describe, expect, it } from 'vitest';
-import { approvalSteps, approvedThisSubmission } from './batchText';
-
-describe('approval path', () => {
-  it.each([
-    ['DRAFT', ['draft', 'todo', 'todo']],
-    ['SUBMITTED', ['done', 'progress', 'todo']],
-    ['DISTRICT_APPROVED', ['done', 'done', 'progress']],
-    ['STATE_APPROVED', ['done', 'done', 'done']],
-    ['RETURNED', ['warn', 'todo', 'todo']],
-    ['REJECTED', []],
-  ] as const)('%s', (status, marks) => {
-    expect(approvalSteps(status).map((step) => step.mark)).toEqual(marks);
-  });
-
-  it('shows a vote count only when it is known', () => {
-    expect(approvalSteps('SUBMITTED', 1)[1]!.detail).toBe('1 of 2 approved');
-    expect(approvalSteps('SUBMITTED')[1]!.detail).toBe('Reviewing');
-  });
-});
+import { approvedThisSubmission, deliveryText } from './batchText';
 
 const entry = (action: string, actorId = 'me', stage = 'DISTRICT'): AuditEntry => ({ at: '2026-11-28T05:00:00.000Z', action, actorId, stage });
 
@@ -32,5 +14,20 @@ describe('has this officer already approved the open submission', () => {
     ['my approval after a return', [entry('return', 'other'), entry('approve')], true],
   ])('%s: %s', (_name, history, expected) => {
     expect(approvedThisSubmission(history, 'me', 'DISTRICT')).toBe(expected);
+  });
+});
+
+describe('delivery wording', () => {
+  it.each([
+    ['CANCELLED', 'PENDING', 'Not sent (cancelled)'],
+    ['VALID', 'PENDING', 'Not sent yet'],
+    ['CANCELLED', 'DELIVERED_SMS', 'Sent by SMS'],
+    ['CANCELLED', 'FAILED', 'Delivery failed'],
+  ] as const)('BW-B6: %s with delivery %s reads "%s"', (status, delivery, words) => {
+    expect(deliveryText({ status, delivery })).toBe(words);
+  });
+
+  it('RV-B3: a replaced certificate that was never sent says it was replaced, not cancelled', () => {
+    expect(deliveryText({ status: 'REPLACED', delivery: 'PENDING' })).toBe('Not sent (replaced)');
   });
 });

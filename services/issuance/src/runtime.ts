@@ -3,9 +3,15 @@ import { createDb } from '@diva/platform';
 import { migrate } from './db/migrate';
 import { startDeliveryWorker, type DeliveryWorkerOptions } from './delivery/queue';
 import { createHttpSender } from './delivery/providers';
+import { DEFAULT_ISSUER_NAME } from './holder';
 
 export function webUrlFromEnv(): string {
   return process.env.PUBLIC_WEB_URL || 'http://localhost:5173';
+}
+
+/** Shown on the holder's page and PDF. Unset or empty: the sample issuer name. */
+export function issuerNameFromEnv(): string {
+  return process.env.ISSUER_NAME?.trim() || DEFAULT_ISSUER_NAME;
 }
 
 export async function openDatabase() {

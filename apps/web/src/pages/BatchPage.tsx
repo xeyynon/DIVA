@@ -4,7 +4,7 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import type { Decision } from '../api/client';
 import { approvedThisSubmission, eligibleCount, votesText } from '../batchText';
-import { ApprovalPath } from '../components/ApprovalPath';
+import { BatchProgress } from '../components/BatchProgress';
 import { Certificates } from '../components/Certificates';
 import { DataTable } from '../components/DataTable';
 import { DecisionPanel } from '../components/DecisionPanel';
@@ -113,6 +113,7 @@ function Batch({ batchId, user }: { batchId: string; user: JwtClaims }) {
   });
   const [outcome, setOutcome] = useState<{ message: string; status?: BatchStatus }>();
   const notice = useRef<HTMLParagraphElement>(null);
+  const [issued, setIssued] = useState<number>();
 
   function report(message: string, status?: BatchStatus) {
     setOutcome({ message, status });
@@ -147,7 +148,12 @@ function Batch({ batchId, user }: { batchId: string; user: JwtClaims }) {
               <p className="lead">
                 Centre {shown.centreId}, {shown.district} district. Updated {formatMoment(shown.updatedAt)}.
               </p>
-              <ApprovalPath status={shownStatus} votes={lastVotes.current} />
+              <BatchProgress
+                status={shownStatus}
+                votes={lastVotes.current}
+                certificates={issued}
+                eligible={shown.candidates.filter((c) => c.eligible).length}
+              />
             </>
           )}
         </>
@@ -187,6 +193,7 @@ function Batch({ batchId, user }: { batchId: string; user: JwtClaims }) {
                         ) : (
                           <DecisionPanel
                             batchId={batchId}
+                            submissionVersion={view.submissionVersion}
                             onDecided={(result, action) => report(decidedText(result, action), result.status)}
                             onConflict={(message) => report(message)}
                           />
@@ -203,6 +210,7 @@ function Batch({ batchId, user }: { batchId: string; user: JwtClaims }) {
                   batchId={batchId}
                   eligible={view.candidates.filter((c) => c.eligible).length}
                   canCancel={user.role === 'STATE_OFFICER'}
+                  onCount={setIssued}
                 />
               )}
 

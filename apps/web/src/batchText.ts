@@ -19,33 +19,13 @@ export const DELIVERY: Record<CertificateView['delivery'], string> = {
   FAILED: 'Delivery failed',
 };
 
-type Step = { who: string; detail: string; mark: 'done' | 'progress' | 'todo' | 'draft' | 'warn'; current?: boolean };
-
-/** The three approval stages for a status. `votes` is known only to officers; without it no number is shown. */
-export function approvalSteps(status: BatchStatus, votes?: number): Step[] {
-  if (status === 'REJECTED' || !(status in BATCH_STATUS)) return [];
-  const atCentre = status === 'DRAFT' || status === 'RETURNED';
-  const districtDone = status === 'DISTRICT_APPROVED' || status === 'STATE_APPROVED';
-  return [
-    status === 'DRAFT'
-      ? { who: 'Training centre', detail: 'Not submitted yet', mark: 'draft', current: true }
-      : status === 'RETURNED'
-        ? { who: 'Training centre', detail: 'Returned for changes', mark: 'warn', current: true }
-        : { who: 'Training centre', detail: 'Submitted', mark: 'done' },
-    districtDone
-      ? { who: 'District officers', detail: 'Approved', mark: 'done' }
-      : atCentre
-        ? { who: 'District officers', detail: 'Not started', mark: 'todo' }
-        : { who: 'District officers', detail: votes === undefined ? 'Reviewing' : `${votes} of ${LIMITS.districtQuorum} approved`, mark: 'progress', current: true },
-    status === 'STATE_APPROVED'
-      ? { who: 'State office', detail: 'Approved', mark: 'done' }
-      : status === 'DISTRICT_APPROVED'
-        ? { who: 'State office', detail: 'Reviewing', mark: 'progress', current: true }
-        : { who: 'State office', detail: 'Not started', mark: 'todo' },
-  ];
+export function deliveryText({ status, delivery }: Pick<CertificateView, 'status' | 'delivery'>): string {
+  // Nothing more will be sent for a certificate that is no longer valid.
+  if (delivery === 'PENDING' && status !== 'VALID') return status === 'REPLACED' ? 'Not sent (replaced)' : 'Not sent (cancelled)';
+  return DELIVERY[delivery] ?? delivery;
 }
 
-export const eligibleCount =(batch: BatchView) => `${batch.candidates.filter((c) => c.eligible).length} of ${batch.candidates.length}`;
+export const eligibleCount = (batch: BatchView) => `${batch.candidates.filter((c) => c.eligible).length} of ${batch.candidates.length}`;
 
 export const votesText = (votes: number) => `${votes} of ${LIMITS.districtQuorum} district officers approved`;
 

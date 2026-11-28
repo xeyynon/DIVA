@@ -24,6 +24,17 @@ declare global {
 
 const SAFE_ID = /^[\w.:-]{1,128}$/;
 
+// Postgres refusing a value the caller sent: a byte it cannot store (22021; 22P05 inside JSON), text
+// of the wrong type (22P02) or too long (22001). Retrying cannot help, so these are not a 503.
+const BAD_INPUT = new Set(['22021', '22P05', '22P02', '22001']);
+
+/** The Postgres code sits on the error itself, or on its cause when drizzle wrapped it. */
+function databaseCode(err: unknown): string | undefined {
+  const { code, cause } = (err ?? {}) as { code?: unknown; cause?: { code?: unknown } };
+  const found = code ?? cause?.code;
+  return typeof found === 'string' ? found : undefined;
+}
+
 function sendError(res: ServerResponse, status: number, code: ErrorCode, message: string, details?: unknown) {
   res.statusCode = status;
   res.setHeader('content-type', 'application/json; charset=utf-8');
@@ -45,6 +56,11 @@ function handleError(service: string, err: unknown, req: IncomingMessage, res: S
   if (status >= 400 && status < 500) {
     // e.g. malformed JSON. The contract gives VALIDATION_FAILED one status: 422.
     return sendError(res, 422, 'VALIDATION_FAILED', 'The request could not be read');
+  }
+  const code = databaseCode(err);
+  if (code && BAD_INPUT.has(code)) {
+    log(service).warn('request refused by the database', { method: req.method, url: req.url?.split('?')[0], code });
+    return sendError(res, 422, 'VALIDATION_FAILED', 'The request holds a value that cannot be stored');
   }
   log(service).error('request failed', { method: req.method, url: req.url?.split('?')[0], error: err });
   sendError(res, 503, 'UNAVAILABLE', 'The service could not complete the request');

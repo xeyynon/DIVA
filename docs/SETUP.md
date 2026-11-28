@@ -35,7 +35,8 @@ If you have Node.js, `npm run up` does the same, waits until everything is healt
 **Check that it is up:**
 
 ```bash
-docker compose ps                       # services show "healthy"; "keys" and "seed" run once and exit
+docker compose ps                       # running services show "healthy"
+docker compose ps -a                    # also lists "keys" and "seed", which run once and show "Exited (0)"
 curl http://localhost:4004/health       # {"status":"ok","service":"verification","db":"ok","redis":"ok"}
 ```
 
@@ -58,9 +59,18 @@ Then open **http://localhost:5173**.
 | Sample sheets | `services/batch/seed/batch-75-valid.csv` (68 of 75 eligible for `ELEC-101`) and `batch-invalid-rows.csv` (errors in rows 3, 5 and 7) |
 | Partners | API keys `test-partner-a`, `test-partner-b`; webhook secrets `test-webhook-secret-a`, `-b` |
 
+**Quick check of a running stack** (needs Node.js):
+
+```bash
+npm run smoke                              # the stack on http://localhost:5173
+SMOKE_URL=http://host:port npm run smoke   # somewhere else
+```
+
+It walks the whole certificate path through the web app's `/api` addresses and prints one `PASS`, `FAIL` or `SKIPPED` line per step. It stops and resets nothing, but it **adds data**: one batch of new candidates in `RETAIL-101`, its certificates and messages, and it cancels one of those certificates.
+
 ## 4. Walk through the main path
 
-You can do this in the browser at http://localhost:5173: sign in as `centre.north`, upload and submit a sheet; approve as `officer.north.1`, then `officer.north.2`, then `state.1`; open the batch to see its certificates, check one, and cancel it. The same steps through the API are below. Run them from the repository folder, in bash. They need `curl` and Node.js. The endpoints are described in [API.md](API.md).
+You can do this in the browser at http://localhost:5173: sign in as `centre.north` (you land on the dashboard), choose **My batches** in the sidebar, upload and submit a sheet; approve as `officer.north.1`, then `officer.north.2`, then `state.1`; open the batch to see its certificates, check one, open a holder's page, and cancel it. The same steps through the API are below. Run them from the repository folder, in bash. They need `curl` and Node.js. The endpoints are described in [API.md](API.md).
 
 ```bash
 # Small helpers: read one value from a JSON reply, and sign in.
@@ -99,7 +109,7 @@ curl -s -X POST http://localhost:4004/partner/verify -H 'x-api-key: test-partner
   -H 'content-type: application/json' -d "{\"numbers\":[\"$NUMBER\"]}"
 echo "Web page: http://localhost:5173/verify/$NUMBER"
 
-# 6. The candidate's message, with the PDF link, as the WhatsApp/SMS simulator received it.
+# 6. The candidate's message, with the link to their own page, as the WhatsApp/SMS simulator received it.
 curl -s http://localhost:4090/sent | j "d.find((m) => m.certificateNumber === '$NUMBER').link"
 ```
 
@@ -122,7 +132,7 @@ curl -s "http://localhost:4004/verify/$NUMBER"                    # CANCELLED
 curl -s http://localhost:4090/partner-hooks/test-partner-a        # the signed webhook
 ```
 
-To repeat the walkthrough, use `RETAIL-101` or start from empty data ([section 7](#7-stop-reset-and-troubleshoot)): a candidate who already holds a valid certificate for a course is not given another.
+To repeat the walkthrough, use `RETAIL-101` or reset the demo data ([section 7](#7-stop-reset-and-troubleshoot)): a candidate who already holds a valid certificate for a course is not given another.
 
 ## 5. Run the tests
 
@@ -139,7 +149,7 @@ npm run dev:infra           # not needed if you started with `npm run up`
 npm run test:integration
 ```
 
-- These tests use their own databases (`diva_platform`, `diva_bw`, `diva_iv`) and Redis indexes, not the demo data in `diva`. **They empty tables and keys there.**
+- These tests use their own databases (`diva_platform`, `diva_bw`, `diva_iv`) and Redis indexes, not the demo data in `diva`. **Some of them empty tables and keys there.**
 - **Run only one test run at a time** against the same Postgres and Redis: runs share those databases and interfere.
 - The delivery tests were unstable earlier on 28 November; after a fix they passed twice in a row on `main`.
 
@@ -164,6 +174,8 @@ npm run start -w @diva/simulators
 npm run dev   -w @diva/web             # http://localhost:5173
 ```
 
+Two optional settings: `PUBLIC_WEB_URL` is the address used in certificate links and QR codes (default `http://localhost:5173`), and `ISSUER_NAME` is the issuer printed on certificates (default `DIVA Skills Programme (sample issuer)`).
+
 Docker Compose also reads `.env`. Once `.env` holds a signing key, the Docker stack uses it instead of the one it generated, and **certificates issued under the old key then show `INVALID`**. Move `.env` aside to go back.
 
 ## 7. Stop, reset and troubleshoot
@@ -172,6 +184,15 @@ Docker Compose also reads `.env`. Once `.env` holds a signing key, the Docker st
 docker compose down         # stop; data is kept
 docker compose down -v      # stop and DELETE all data and generated keys
 ```
+
+**Reset only the demo data** while the stack is running (needs Node.js), for example before a demonstration:
+
+```bash
+npm run demo:reset                 # shows what would be deleted; changes nothing
+npm run demo:reset -- --confirm    # DELETES it, restarts the services and loads the demo data again
+```
+
+It deletes every row in the five services' tables of the `diva` database and everything in Redis index 0 (event streams, job queues, rate limits), and the simulators forget what they received. It keeps the containers, the volumes, the signing keys and the certificate number sequence, so a number is never used twice.
 
 | Problem | Likely cause and fix |
 |---|---|
@@ -184,7 +205,7 @@ docker compose down -v      # stop and DELETE all data and generated keys
 
 ## 8. What has been checked
 
-All on 28 November 2026, on the team's Windows machines. **Not checked: macOS, Linux, and a machine with no cached Docker images.**
+All on 28 November 2026, on the author's Windows laptop. **Not checked: macOS, Linux, and a machine with no cached Docker images.**
 
 | Step | Result |
 |---|---|
@@ -192,5 +213,7 @@ All on 28 November 2026, on the team's Windows machines. **Not checked: macOS, L
 | `npm run up` on `main`, main path by hand through the web app's `/api` addresses | passed, including checks answering with identity, batch, workflow and issuance stopped |
 | The same path in a real browser on the Docker stack | passed from sign-in to the public check; the outage and the Cancel button were not part of it |
 | The sample sheet counts in section 3 | computed with the repository's own parser and rules |
-| Fresh local clone of `main` (`d448675`): `npm ci`, `npm run typecheck`, `npm run gen-keys`, `npm test`, `docker compose config` (Windows 11, Node 20.20.2) | all succeeded; 224 tests passed, 59 that need a database were skipped |
+| Fresh local clone of `main` before phase 2: `npm ci`, `npm run typecheck`, `npm run gen-keys`, `npm test`, `docker compose config` (Windows 11, Node 20.20.2) | all succeeded; 224 tests passed, 59 that need a database were skipped |
+| Fresh clone of the phase 2 code, before it was squashed into `main`: `docker compose up --build -d`, `npm run smoke`, `npm run demo:reset -- --confirm`, smoke again (about 12:00, host ports changed, cached images) | services healthy; smoke 17 of 17 both times; the reset emptied the demo tables and seeded them again |
+| Phase 2 code with all bug fixes, before it was squashed into `main`: `npm run typecheck`, `npm test`, `docker compose config` | succeeded; 349 tests passed, 70 that need a database were skipped |
 | The shell walkthrough in section 4, and section 6 | written from the code; **not run as written** |

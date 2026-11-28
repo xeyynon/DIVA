@@ -117,6 +117,8 @@ const toView = (batch: BatchRow, ruleVersion: number, rows: CandidateRow[]): Bat
   candidates: rows.map(({ candidateId, fullName, eligible, reasons }) => ({ candidateId, fullName, eligible, reasons })),
   ...(batch.lastReason === null ? {} : { lastReason: batch.lastReason }),
   updatedAt: batch.updatedAt.toISOString(),
+  // 0 only while the batch is a draft: there is no submission to name yet.
+  ...(batch.submissionVersion > 0 ? { submissionVersion: batch.submissionVersion } : {}),
 });
 
 /** Drafts belong to the centre alone. Officers see only what was submitted, district officers their own district. */

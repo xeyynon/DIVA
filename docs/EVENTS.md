@@ -28,7 +28,7 @@ identity, verification and the simulators publish no events. Every consumer grou
 
 Delivery is **at least once**: after a crash or a restart, an event can arrive again. Every service follows four rules (from the top of `events.ts`) so that each event still has exactly one effect. The shared library [`packages/platform`](../packages/platform/src) provides the outbox, the relay, the inbox and the retries (rules 1, 2 and 4); the version guard (rule 3) is up to each service's handlers.
 
-1. **Outbox, never direct publish.** A producer writes the event into its own `outbox` table in the same database transaction as the state change. A relay process copies outbox rows to the Redis Stream. If the service crashes before commit, neither the change nor the event exists; if it crashes after commit, the relay publishes the event when it comes back.
+1. **Outbox, never direct publish.** A producer writes the event into its own `outbox` table in the same database transaction as the state change. A relay, a loop inside the producing service, copies outbox rows to the Redis Stream. If the service crashes before commit, neither the change nor the event exists; if it crashes after commit, the relay publishes the event when it comes back.
 2. **Inbox dedupe.** A consumer inserts `(consumer, event_id)` into its own `inbox` table in the same transaction as its state change. `UNIQUE(consumer, event_id)` turns a repeat delivery into a no-op.
 3. **Version guard.** Each event carries `aggregate_version`, a sequence number per batch or per certificate set by the producer. A consumer applies an event to a row only if its version is greater than the version already stored for that aggregate, then stores the new version. An old event arriving late changes nothing.
 4. **Retry until ready.** If a handler throws, or an event it depends on has not arrived yet, the transaction rolls back and the event stays unacknowledged. The consumer tries it again about every 2 seconds, with no attempt limit. Events left unacknowledged by a crashed consumer are taken over by another once they have been idle for 30 seconds. Events on **different** streams have no ordering between them: `BatchApproved` (workflow stream) can arrive before the `BatchSubmitted` (batch stream) it approves.
@@ -45,8 +45,8 @@ Every event has the same envelope. The `payload` is one of the schemas below, pi
 |---|---|---|
 | `event_id` | UUID | Unique per event. Consumers dedupe on it. |
 | `type` | string | One of the event names below. |
-| `aggregate_id` | string | The `batchId` or `certificateId` the event is about. |
-| `aggregate_version` | positive integer | Sequence number per aggregate, set by the producer. |
+| `aggregate_id` | string | The `batchId` or `certificateId` the event is about; the `courseId` for `RuleVersionPublished`. |
+| `aggregate_version` | positive integer | Sequence number per aggregate, set by the producer (for `RuleVersionPublished`, the rule version). |
 | `occurred_at` | ISO 8601 date-time | When the producer wrote the event to its outbox (database time). |
 | `correlation_id` | string | Carried from the HTTP request that started the chain (`x-correlation-id`), so one request can be followed through every service's logs. |
 | `producer` | `identity` · `batch` · `workflow` · `issuance` · `verification` · `simulators` | The service that wrote it. |
@@ -57,7 +57,7 @@ Every event has the same envelope. The `payload` is one of the schemas below, pi
 ### batch → `diva.events.batch`
 
 #### `RuleVersionPublished`
-A state officer published a new rule version for a course. Old decisions keep the version they were made under.
+A new rule version for a course: published by a state officer, or version 1 when a course is first seeded. Old decisions keep the version they were made under.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -66,7 +66,7 @@ A state officer published a new rule version for a course. Old decisions keep th
 | `version` | positive integer | 1, 2, 3 … per course |
 | `rules.minAttendancePct` | number 0–100 | |
 | `rules.minMarks` | number ≥ 0 | |
-| `publishedBy` | string | user id |
+| `publishedBy` | string | user id, or `"seed"` for a seeded course |
 
 #### `BatchSubmitted`
 A centre submitted (or resubmitted) a batch. Sent on the first submit and on every resubmit, with a higher `aggregate_version` each time. **It replaces the candidate list**; it is not a delta.
@@ -99,7 +99,7 @@ Each candidate decision:
 `stage` is one of `DISTRICT`, `QUALITY`, `STATE`.
 
 #### `BatchReturned`
-Sent back to the centre to fix and resubmit.
+Sent back to the centre, which can resubmit it; the same rows are then decided again under the current rules. Corrected data goes in as a new upload.
 
 | Field | Type |
 |---|---|
@@ -120,7 +120,7 @@ The district quorum was reached: two distinct district officers approved (`LIMIT
 | `approverIds[]` | string array |
 
 #### `BatchApproved`
-Final approval by the state office. **Issuance acts on this event only.**
+Final approval by the state office. **It is the only workflow event issuance acts on** (it also keeps the candidate list from `BatchSubmitted`).
 
 | Field | Type | Notes |
 |---|---|---|
@@ -155,7 +155,7 @@ Final approval by the state office. **Issuance acts on this event only.**
 | `attempts` | positive integer |
 
 #### `CertificateDeliveryFailed`
-Every channel and retry was used up.
+Every channel and retry was used up. The state office can then re-send, after which a new `CertificateDelivered` or `CertificateDeliveryFailed` follows.
 
 | Field | Type |
 |---|---|

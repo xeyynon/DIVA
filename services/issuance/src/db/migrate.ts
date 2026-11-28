@@ -54,6 +54,29 @@ CREATE UNIQUE INDEX IF NOT EXISTS certificates_one_valid
 CREATE INDEX IF NOT EXISTS certificates_batch ON issuance.certificates (batch_id);
 CREATE INDEX IF NOT EXISTS certificates_delivery_due
   ON issuance.certificates (delivery_queued_at) WHERE delivery_state = 'PENDING' AND status = 'VALID';
+
+-- Who asked for a failed delivery to be sent again, when, and what had failed. A log: no foreign key, so a
+-- reset of the certificates table (tests, also those of older code) is not blocked by it.
+CREATE TABLE IF NOT EXISTS issuance.delivery_resends (
+  certificate_id uuid NOT NULL,
+  requested_by text NOT NULL,
+  requested_at timestamptz NOT NULL DEFAULT now(),
+  correlation_id text NOT NULL,
+  failed_attempts integer NOT NULL,
+  failed_error text
+);
+CREATE INDEX IF NOT EXISTS delivery_resends_certificate ON issuance.delivery_resends (certificate_id);
+
+-- Eligible candidates of an approved batch who got no certificate, and whose certificate stood in the way.
+CREATE TABLE IF NOT EXISTS issuance.withheld (
+  batch_id text NOT NULL,
+  candidate_id text NOT NULL,
+  full_name text NOT NULL,
+  existing_certificate_number text NOT NULL,
+  existing_holder_name text NOT NULL,
+  recorded_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (batch_id, candidate_id)
+);
 `;
 
 export async function migrate(pool: pg.Pool): Promise<void> {

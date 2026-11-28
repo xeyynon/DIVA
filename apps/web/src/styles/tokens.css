@@ -15,6 +15,20 @@
   --paper: #ffffff;
   --seal-line: #b9c8ee;
   --shade: #e6ecf7;
+  --cert-paper: #fffdf8;
+  --cert-ink: #101c38;
+  --cert-muted: #4a5670;
+  --cert-accent: #1450c8;
+  --cert-accent-deep: #0b2a6b;
+  --cert-line: #c4cde2;
+  --cert-bad: #9b1c1c;
+  --glass-bg: rgba(255, 255, 255, 0.86);
+  --glass-border: #cdd7ea;
+  --glow-accent: rgba(20, 80, 200, 0.4);
+  --glow-ok: rgba(26, 107, 67, 0.35);
+  --shadow: rgba(15, 27, 51, 0.22);
+  --bg-2: #e9f0fb;
+  --bg-gradient: linear-gradient(180deg, var(--bg), var(--bg-2));
   --ok-text: #1a6b43;
   --warn-text: #7a4f01;
 
@@ -40,4 +54,31 @@
 
   --font: system-ui, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
   --font-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+
+/* Neutral charcoal. The certificate keeps its own paper colours, so --cert-* are not repeated here. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #141415;
+  --bg-2: #1a1a1e;
+  --surface: #1f1f22;
+  --shade: #2a2a2f;
+  --paper: #1f1f22;
+  --text: #ececee;
+  --text-muted: #adadb5;
+  --line: #38383f;
+  --field-line: #7d7d87;
+  --action: #8fb3ff;
+  --action-hover: #adc8ff;
+  --on-action: #0c1426;
+  --danger-text: #ffa3a3;
+  --ok-text: #74d6a5;
+  --warn-text: #f0c56e;
+  --seal-line: #3d4660;
+  --shadow: rgba(0, 0, 0, 0.6);
+  --glass-bg: rgba(31, 31, 34, 0.84);
+  --glass-border: #3c3c44;
+  --glow-accent: rgba(143, 179, 255, 0.4);
+  --glow-ok: rgba(116, 214, 165, 0.4);
 }

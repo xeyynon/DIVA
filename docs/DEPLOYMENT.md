@@ -3,13 +3,13 @@
 This is a **plan**. DIVA has not been deployed to production or load-tested. Every figure below is one of three things, and says which:
 
 - **Given**: stated in the brief.
-- **Measured**: a small single-process timing we ran on one laptop (method in [section 3](#3-what-we-measured)).
-- **Assumed**: our estimate. Check it with a load test or a supplier quote before relying on it.
+- **Measured**: a small single-process timing run on one laptop (method in [section 3](#3-what-was-measured)).
+- **Assumed**: an estimate. Check it with a load test or a supplier quote before relying on it.
 
 Statements about the current code are marked **Today**; they come from reading the code on `main`, not from running it under load. The [requirements note](../README.md#1-requirements-note) says what has been tested.
 
 ## Contents
-1. [Load to carry](#1-load-to-carry) · 2. [Architecture and hosting](#2-architecture-and-hosting) · 3. [What we measured](#3-what-we-measured) · 4. [Peak hour: approvals, certificates, messages](#4-peak-hour-approvals-certificates-messages) · 5. [Verification and partners](#5-verification-and-partners) · 6. [Scaling and bottlenecks](#6-scaling-and-bottlenecks) · 7. [Backlog recovery](#7-backlog-recovery) · 8. [Failures](#8-failures) · 9. [Protecting the partner and public APIs](#9-protecting-the-partner-and-public-apis) · 10. [Certificate storage and access](#10-certificate-storage-and-access) · 11. [Monitoring and alerting](#11-monitoring-and-alerting) · 12. [Monthly cost](#12-monthly-cost) · 13. [Work needed before production](#13-work-needed-before-production)
+1. [Load to carry](#1-load-to-carry) · 2. [Architecture and hosting](#2-architecture-and-hosting) · 3. [What was measured](#3-what-was-measured) · 4. [Peak hour: approvals, certificates, messages](#4-peak-hour-approvals-certificates-messages) · 5. [Verification and partners](#5-verification-and-partners) · 6. [Scaling and bottlenecks](#6-scaling-and-bottlenecks) · 7. [Backlog recovery](#7-backlog-recovery) · 8. [Failures](#8-failures) · 9. [Protecting the partner and public APIs](#9-protecting-the-partner-and-public-apis) · 10. [Certificate storage and access](#10-certificate-storage-and-access) · 11. [Monitoring and alerting](#11-monitoring-and-alerting) · 12. [Monthly cost](#12-monthly-cost) · 13. [Work needed before production](#13-work-needed-before-production)
 
 ---
 
@@ -23,7 +23,7 @@ Statements about the current code are marked **Today**; they come from reading t
 | About 50 partner portals | |
 | Up to 2,000,000 verification lookups a day, in bursts | 2,000,000 / 86,400 = **23/s** on average |
 
-The programme trains about 12,000 people a month (**given**), so the peak hour is five months of certificates at once. We size for the peak and cost for the ordinary month.
+The programme trains about 12,000 people a month (**given**), so the peak hour is five months of certificates at once. The plan sizes for the peak and costs the ordinary month.
 
 **Signed-in traffic (assumed):** 20 API requests per active user per day, spread over 10 hours, with peaks 5 times the average. 20,000 × 20 = 400,000 requests; / 36,000 s = 11/s; × 5 = **about 56/s**. This is small beside verification. **Logins:** if all 20,000 sign in within one hour, that is 5.6/s; at an assumed 50 ms of password hashing each, 0.28 of a CPU core.
 
@@ -60,7 +60,7 @@ flowchart TB
 
 ---
 
-## 3. What we measured
+## 3. What was measured
 
 Node 20.20.2, AMD Ryzen 9 5900HS, one process, other programs running, 3 runs of 3,000 signatures and checks and 200 PDFs each. The PDF timing uses the repository's own renderer (`services/issuance/src/pdf.ts`). No database or network was involved. These show CPU cost only; they are **not** service throughput.
 
@@ -68,7 +68,7 @@ Node 20.20.2, AMD Ryzen 9 5900HS, one process, other programs running, 3 runs of
 |---|---|
 | Sign one credential (Ed25519, `jose`) | 0.10 – 0.12 ms |
 | Check one signature | 0.15 – 0.19 ms |
-| Render one certificate PDF with its QR code | 25 – 34 ms, 8.7 KB |
+| Render one certificate PDF with its QR code (the designed landscape page) | 24 – 27 ms, 9.8 KB; 36 – 50 ms while tests were running on the same machine |
 | Signed credential (JWS) size | 653 bytes |
 | `CertificateIssued` event | 1,320 bytes |
 | `CertificateDelivered` event | 377 bytes |
@@ -82,9 +82,9 @@ Sample names were short; real events will be somewhat larger.
 
 ### CPU
 - Signing: 60,000 × 0.12 ms = **7 seconds** of one core. Not a constraint.
-- PDFs: 60,000 × 30 ms = **30 core-minutes** for the whole peak hour.
+- PDFs: 60,000 × 30 ms (**assumed**, a little above the quiet measurement) = **30 core-minutes** for the whole peak hour; 50 core-minutes at the busy-machine figure.
 
-**Today** a PDF is not generated in advance: issuance renders it when the candidate opens the link, and stores nothing. The work therefore spreads over however long candidates take to open their messages; even if all did so within the hour, 16.7/s × 30 ms is half of one core. Rendering shares a process with the issuance API, so at higher load it belongs in its own containers. If the programme needs all 60,000 files produced within the hour, 2 render workers finish in 15 minutes.
+**Today** a PDF is not generated in advance: issuance renders it when the holder presses **Download PDF** on their page, and stores nothing. Each opening of that page also builds a QR code (not timed separately). The work therefore spreads over however long candidates take to open their messages; even if all downloaded within the hour, 16.7/s × 30 ms is half of one core. Rendering shares a process with the issuance API, so at higher load it belongs in its own containers. If the programme needs all 60,000 files produced within the hour, 2 render workers finish in 15 minutes.
 
 ### Messages
 Calls in flight = rate × provider response time. At 16.7/s:
@@ -94,7 +94,7 @@ Calls in flight = rate × provider response time. At 16.7/s:
 | 0.5 s | 8.4 | 1 |
 | 2 s | 33 | 4 |
 
-**Plan: 4 delivery workers** (40 calls in flight), which keeps up even at 2 s. The provider contract must allow well over 17 messages a second; we **assume** a limit of 50/s. **Today:** one attempt tries WhatsApp, then SMS, with a 5 s timeout each; a worker runs 10 at once.
+**Plan: 4 delivery workers** (40 calls in flight), which keeps up even at 2 s. The provider contract must allow well over 17 messages a second; the plan **assumes** a limit of 50/s. **Today:** one attempt tries WhatsApp, then SMS, with a 5 s timeout each; a worker runs 10 at once.
 
 ### Event pipeline
 | Stage | Assumed cost | Capacity per instance | Needed at peak |
@@ -189,7 +189,7 @@ Messages are the slowest step, set by the provider. To drain faster: add workers
 | **Core database down** | Core services answer `503`. In production verification keeps working on its own database | Fail over to the standby |
 | **Verification database down** | Lookups fail. Certificates are still issued; events wait | Fail over. If the certificate answers are lost, `npm run rebuild -w @diva/verification` replays the issuance stream (**Today**; integration test "scenario 11" in `services/verification/test`). Partner keys, partner check records and webhook history are **not** rebuilt this way: restore them from backup |
 | **WhatsApp down** | SMS is used (**Today**) | Automatic |
-| **Both message providers down** | **Weak today:** a certificate is marked `FAILED` after 5 attempts, with waits of 1, 2, 4 and 8 s. That is about 15 s if calls fail at once, or about 65 s if they time out. There is no re-send command | Before production: pause the queue while a provider is failing, retry over hours, and add a re-send command |
+| **Both message providers down** | **Weak today:** a certificate is marked `FAILED` after 5 attempts, with waits of 1, 2, 4 and 8 s. That is about 15 s if calls fail at once, or about 65 s if they time out. The state office can re-send one certificate at a time; there is no bulk or automatic re-send | Before production: pause the queue while a provider is failing, retry over hours, and add a bulk re-send |
 | **A partner's endpoint down** | Webhooks retry for about 24 hours: 300 attempts, delays doubling from 2 s to at most 5 minutes (**Today**) | A `FAILED` notice is kept; `services/verification/scripts/requeue-webhooks.ts` queues it again (**Today**) |
 
 **Health checks:** `/health` always answers `status: "ok"` while the process runs, and reports `db` and `redis` separately. A load balancer or alert must read those two fields. Do not restart containers merely because Redis is down.
@@ -217,8 +217,8 @@ Messages are the slowest step, set by the provider. To drain faster: add workers
 - **The credential** is a signed JSON document (about 650 bytes), stored by issuance and copied into verification's table. Verification shows nothing as valid unless the signature checks out (**Today**).
 - **Signing key:** today an environment variable. In production, a secrets manager or a key service, with access limited to issuance. Verification needs only the public key.
 - **Key rotation:** every signature carries a key id. Before rotating, verification must accept several public keys at once; today it is configured with one.
-- **PDFs (Today):** rendered on request from the issuance database and not stored, so a cancelled or replaced certificate prints as not valid. Keep this in production: nothing to store, nothing stale. Two limits: no PDF while issuance is down (verification is unaffected), and the built-in fonts cover Latin letters only, so names in other scripts need an embedded font. If files must be archived: private object storage with short-lived links; 8.7 KB each is about 1.25 GB a year, 0.5 GB for a peak hour.
-- **Download access (Today):** the PDF link carries a random token sent only to the candidate; the number alone is not enough.
+- **PDFs (Today):** rendered on request from the issuance database and not stored, so a cancelled or replaced certificate prints as not valid. Keep this in production: nothing to store, nothing stale. Two limits: no PDF while issuance is down (verification is unaffected), and the built-in fonts cover Western European characters only; other names are replaced by a note to see the online certificate, until a font covering them is embedded. If files must be archived: private object storage with short-lived links; 9.8 KB each is about 1.4 GB a year, 0.6 GB for a peak hour.
+- **Download access (Today):** the message links to the holder's own page, and that page and the PDF need a random token; the number alone opens nothing. The state office also receives the link, to show or re-send it. The holder's page and the PDF need issuance to be up; public verification does not.
 - **Personal data:** names and phone numbers are in the databases and inside events. Encrypt at rest, restrict database access per service, trim events as in [section 6](#6-scaling-and-bottlenecks), and set the retention period with the programme.
 - **Backups:** point-in-time recovery for both databases, with a restore rehearsed every quarter (**proposed**).
 
@@ -248,7 +248,7 @@ Starting thresholds (**assumed**; tune on real traffic):
 
 ## 12. Monthly cost
 
-**All prices are assumed round figures, not quotes; we did not check any supplier's price list.** They are meant to show where the money goes.
+**All prices are assumed round figures, not quotes; no supplier's price list was checked.** They are meant to show where the money goes.
 
 | Item | Basis | US$ / month |
 |---|---|---|
@@ -272,10 +272,10 @@ Starting thresholds (**assumed**; tune on real traffic):
 
 ## 13. Work needed before production
 
-In the order we would do it:
+In priority order:
 
 1. Count the partner rate limit in numbers, and limit public lookups per address.
-2. Make delivery survive a provider outage: pause, retry for hours, re-send.
+2. Make delivery survive a provider outage: pause, retry for hours, re-send in bulk.
 3. Give verification its own database server.
 4. Make rebuild read from the issuance outbox, then archive and trim; write and rehearse the replay procedure.
 5. Metrics and the alerts in section 11.

@@ -137,6 +137,7 @@ services:
       ISSUER_PUBLIC_JWK: ${ISSUER_PUBLIC_JWK:-}
       SIMULATORS_URL: http://simulators:4090
       PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:5173}
+      ISSUER_NAME: ${ISSUER_NAME:-} # empty: the sample issuer name
     volumes: ['keys-private:/keys/private:ro', 'keys-shared:/keys/shared:ro']
     ports: ['${PUBLISH_HOST:-127.0.0.1}:4003:4003']
     healthcheck:

@@ -9,15 +9,16 @@ import { STREAMS } from '@diva/contracts';
 import { eq, sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app';
 import { consume, DEAD_STREAM, type EventHandlers } from './consume';
 import { createDb, type Db } from './db';
 import { writeEvent } from './events';
-import { correlation } from './log';
+import { correlation, log } from './log';
 import { getRedis } from './redis';
 import { publishBatch, startRelay } from './relay';
 import { outbox } from './tables';
+import { captureLogs } from './testing/failing-db';
 
 const enabled = process.env.DIVA_INTEGRATION === '1';
 
@@ -123,6 +124,49 @@ describe.skipIf(!enabled)('platform against real Postgres and Redis', () => {
       }),
     ).rejects.toThrow('state change failed');
     expect(await producer.db.select().from(outbox).where(eq(outbox.eventId, id))).toHaveLength(0);
+  });
+
+  it('PL-B1: a write that Postgres refuses logs no parameters', async () => {
+    const phone = '+919800000123';
+    const row = {
+      eventId: randomUUID(),
+      type: 'ProbeOnly',
+      aggregateId: 'b-test',
+      aggregateVersion: 1,
+      payload: { phone },
+      correlationId: 'corr-test',
+    };
+    // The same primary key twice; the transaction rolls both back.
+    const err: Error = await producer.db
+      .transaction(async (tx) => {
+        await tx.insert(outbox).values(row);
+        await tx.insert(outbox).values(row);
+      })
+      .then(
+        () => new Error('the second insert should fail'),
+        (e: Error) => e,
+      );
+    expect(err.message).toContain(phone);
+    const output = captureLogs();
+    log('batch').error('request failed', { error: err });
+    const logged = output();
+    vi.restoreAllMocks();
+    expect(logged).not.toContain(phone);
+    expect(JSON.parse(logged).error.code).toBe('23505');
+  });
+
+  it('PL-B2: a NUL in a route parameter answers 422, not 503', async () => {
+    const app = createApp('batch');
+    app.get('/events/:aggregateId', async (req, res) => {
+      res.json(await producer.db.select().from(outbox).where(eq(outbox.aggregateId, String(req.params.aggregateId))));
+    });
+    captureLogs();
+    const refused = await request(app).get('/events/%00');
+    const fine = await request(app).get('/events/no-such-batch');
+    vi.restoreAllMocks();
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.code).toBe('VALIDATION_FAILED');
+    expect(fine.status).toBe(200);
   });
 
   it('refuses a service access to another service schema', async () => {

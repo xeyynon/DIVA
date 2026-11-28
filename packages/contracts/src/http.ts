@@ -54,25 +54,41 @@ export type BatchView = {
   candidates: { candidateId: string; fullName: string; eligible: boolean; reasons: string[] }[];
   lastReason?: string; // reason of the latest return/reject
   updatedAt: string;
+  /** IV-B3: the aggregate_version of the latest BatchSubmitted (absent while DRAFT). The web app sends it with a decision. */
+  submissionVersion?: number;
 };
 
 // ---------- workflow :4002 ----------
 // GET  /queue                     DISTRICT_OFFICER | STATE_OFFICER -> QueueItem[] (own district / own stage only)
 // POST /batches/:batchId/decision DISTRICT_OFFICER | STATE_OFFICER  DecisionBody -> WorkflowView
 //        409 if the officer already voted or the batch is no longer at that stage
+//        409 (IV-B3) if submissionVersion is sent and is not the batch's current submission: the officer saw an older one
 // GET  /batches/:batchId/history                                    -> AuditEntry[]
 // POST /delegations               DISTRICT_OFFICER { toOfficerId, validTo }  (P1)
 export const DecisionBody = z.object({
   action: z.enum(['approve', 'reject', 'return']),
   reason: z.string().min(3).optional(), // required for reject and return
+  submissionVersion: z.number().int().positive().optional(), // IV-B3: the submission the officer was looking at
 });
-export type QueueItem = { batchId: string; district: string; courseName: string; candidates: number; eligible: number; stage: 'DISTRICT' | 'QUALITY' | 'STATE'; votes: number; submittedAt: string };
+export type QueueItem = { batchId: string; district: string; courseName: string; candidates: number; eligible: number; stage: 'DISTRICT' | 'QUALITY' | 'STATE'; votes: number; submittedAt: string; submissionVersion?: number };
 export type WorkflowView = { batchId: string; status: BatchStatus; votes: { officerId: string; at: string }[] };
 export type AuditEntry = { at: string; actorId: string; action: string; stage: string; reason?: string; ruleVersion?: number };
 
 // ---------- issuance :4003 ----------
 // GET  /certificates?batchId=     signed in -> CertificateView[]; scoped to the caller: CENTRE only its own centreId's
 //        batches, DISTRICT_OFFICER only its own district's, STATE_OFFICER and QUALITY_REVIEWER all; otherwise 403
+// GET  /certificates/withheld?batchId=   STATE_OFFICER and QUALITY_REVIEWER only (403 for every other role: rows name
+//        another person, RV-B1) -> WithheldView[] (BW-B4, IV-F1): eligible candidates of an approved
+//        batch who got NO certificate because their candidateId already holds a VALID one for the course, recorded at
+//        issue time in the same transaction, with the existing certificate's number and holder name
+export type WithheldView = {
+  batchId: string;
+  candidateId: string;
+  fullName: string; // the name on the sheet of THIS batch
+  existingCertificateNumber: string;
+  existingHolderName: string; // differs from fullName when two people share an id: the case the state office must see
+  recordedAt: string;
+};
 // GET  /certificates/:number/pdf?t=<downloadToken>   no login, but 404 unless t matches that certificate's token.
 //        The token is random (>= 128 bits), created at issue time, compared in constant time, and sent only inside the
 //        candidate's WhatsApp/SMS link, so walking certificate numbers yields nothing. The PDF carries a QR to the verify page.

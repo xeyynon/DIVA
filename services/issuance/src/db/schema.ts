@@ -53,3 +53,25 @@ export const certificates = issuance.table('certificates', {
   deliveryQueuedAt: time('delivery_queued_at'),
 });
 export type CertificateRow = typeof certificates.$inferSelect;
+
+export const withheld = issuance.table(
+  'withheld',
+  {
+    batchId: text('batch_id').notNull(),
+    candidateId: text('candidate_id').notNull(),
+    fullName: text('full_name').notNull(),
+    existingCertificateNumber: text('existing_certificate_number').notNull(),
+    existingHolderName: text('existing_holder_name').notNull(),
+    recordedAt: time('recorded_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.batchId, t.candidateId] })],
+);
+
+export const deliveryResends = issuance.table('delivery_resends', {
+  certificateId: uuid('certificate_id').notNull(),
+  requestedBy: text('requested_by').notNull(),
+  requestedAt: time('requested_at').notNull().defaultNow(),
+  correlationId: text('correlation_id').notNull(),
+  failedAttempts: integer('failed_attempts').notNull(),
+  failedError: text('failed_error'),
+});

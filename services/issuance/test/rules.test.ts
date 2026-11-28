@@ -3,7 +3,8 @@ import { describe, it, expect } from 'vitest';
 import { canSeeBatch, eligibleCandidates, formatCertificateNumber } from '../src/domain/certificate';
 import { publicJwkOf } from '../src/domain/credential';
 import { attemptDelivery, type Channel } from '../src/delivery/policy';
-import { isDownloadToken, newDownloadToken, pdfLink, verifyLink } from '../src/domain/download';
+import { printable, renderCertificatePdf, type PdfInput } from '../src/pdf';
+import { candidateLink, isDownloadToken, newDownloadToken, pdfLink, verifyLink } from '../src/domain/download';
 import { candidates } from './support';
 
 describe('certificate numbers and eligibility', () => {
@@ -84,6 +85,46 @@ describe('delivery attempt', () => {
   });
 });
 
+describe('certificate PDF', () => {
+  const base: PdfInput = {
+    certificateNumber: 'DIVA-2026-000001',
+    holderName: 'Test Person',
+    courseName: 'Sample Course',
+    issuerName: 'DIVA Skills Programme (sample issuer)',
+    issuedAt: new Date('2026-11-28T10:00:00.000Z'),
+    status: 'VALID',
+    verifyUrl: 'http://web.test/verify/DIVA-2026-000001',
+  };
+  const long = 'Very Long Sample Name '.repeat(9).trim(); // 197 characters
+
+  it.each<[string, Partial<PdfInput>]>([
+    ['valid', {}],
+    ['cancelled, with long texts', { status: 'CANCELLED', holderName: long, courseName: long, issuerName: long }],
+    ['replaced, one unbroken word', { status: 'REPLACED', replacedBy: 'DIVA-2026-000002', holderName: 'X'.repeat(200) }],
+    ['a long web address', { verifyUrl: `http://${'host'.repeat(60)}.test/verify/DIVA-2026-000001` }],
+    // the built-in fonts cannot draw these letters: a statement is printed instead, and the download works
+    ['Tamil and Devanagari names', { holderName: 'ரவி குமார் रवि कुमार' }],
+  ])('is one landscape A4 page: %s', async (_name, extra) => {
+    const pdf = (await renderCertificatePdf({ ...base, ...extra })).toString('latin1');
+    expect(pdf.startsWith('%PDF-')).toBe(true);
+    expect(pdf.match(/\/Type \/Page(?!s)/g)).toHaveLength(1);
+    expect(pdf).toContain('[0 0 841.89 595.28]');
+  });
+});
+
+describe('what the PDF can print', () => {
+  it('keeps Latin names, also with accents typed as separate marks', () => {
+    for (const name of ['Asha Test', 'José Müller-O’Brien', 'Zoë Šimek']) expect(printable(name, 'Name')).toBe(name);
+    expect(printable('Jose\u0301   Test', 'Name')).toBe('José Test');
+  });
+
+  it('says so instead of printing wrong letters', () => {
+    for (const name of ['ரவி குமார்', 'रवि कुमार', 'Łukasz Test']) {
+      expect(printable(name, 'Name')).toBe('[Name not printable here: see the online certificate]');
+    }
+  });
+});
+
 describe('download token and public key', () => {
   it('tokens are long, random and matched exactly', () => {
     const token = newDownloadToken();
@@ -97,6 +138,9 @@ describe('download token and public key', () => {
   });
 
   it('builds the contract links', () => {
+    expect(candidateLink('http://web.test/', 'DIVA-2026-000001', 'tok')).toBe(
+      'http://web.test/certificate/DIVA-2026-000001?t=tok',
+    );
     expect(pdfLink('http://web.test/', 'DIVA-2026-000001', 'tok')).toBe(
       'http://web.test/api/issuance/certificates/DIVA-2026-000001/pdf?t=tok',
     );

@@ -2,7 +2,9 @@
 import type {
   AuditEntry,
   BatchView,
+  CertificatePublicView,
   CertificateView,
+  WithheldView,
   Course,
   DecisionBody,
   ErrorCode,
@@ -28,7 +30,13 @@ export interface Api {
   history(batchId: string): Promise<AuditEntry[]>;
   certificates(batchId: string): Promise<CertificateView[]>;
   cancelCertificate(certificateId: string, reason: string): Promise<CertificateView>;
+  /** Queues a failed delivery again; 409 unless the certificate is valid and its delivery failed. */
+  resendCertificate(certificateId: string): Promise<CertificateView>;
+  /** Eligible candidates of an approved batch who got no certificate. */
+  withheld(batchId: string): Promise<WithheldView[]>;
   verify(certificateNumber: string): Promise<VerifyResult>;
+  /** The holder's own page; `linkToken` is the private token from their message. */
+  certificatePage(certificateNumber: string, linkToken: string): Promise<CertificatePublicView>;
 }
 
 /** Every failed call ends up as one of these. status 0 = no answer at all. */
@@ -138,6 +146,18 @@ export function createHttpApi({ getToken, onSessionExpired, fetchFn }: HttpOptio
     certificates: (batchId) => request('issuance', `/certificates?batchId=${id(batchId)}`),
     cancelCertificate: (certificateId, reason) =>
       request('issuance', `/certificates/${id(certificateId)}/cancel`, { json: { reason } }),
+    withheld: async (batchId) => {
+      try {
+        return await request<WithheldView[]>('issuance', `/certificates/withheld?batchId=${id(batchId)}`);
+      } catch (cause) {
+        // 404: a service without this route has none to report. 403: not for this viewer. Either way, nothing to show.
+        if (cause instanceof ApiError && (cause.status === 404 || cause.status === 403)) return [];
+        throw cause;
+      }
+    },
+    resendCertificate: (certificateId) => request('issuance', `/certificates/${id(certificateId)}/resend`, { post: true }),
     verify: (number) => request('verification', `/verify/${id(number)}`, { anonymous: true }),
+    certificatePage: (number, linkToken) =>
+      request('issuance', `/certificates/${id(number)}/view?t=${id(linkToken)}`, { anonymous: true }),
   };
 }

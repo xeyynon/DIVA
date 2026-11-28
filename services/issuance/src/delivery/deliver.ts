@@ -2,7 +2,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { log, writeEvent, type Db } from '@diva/platform';
 import { certificates } from '../db/schema';
-import { pdfLink } from '../domain/download';
+import { candidateLink } from '../domain/download';
 import { attemptDelivery, DELIVERY_POLICY, type Channel, type Send } from './policy';
 
 export type DeliveryDeps = { db: Db; send: Send; webUrl: string; maxAttempts?: number };
@@ -29,7 +29,7 @@ export async function deliverCertificate(deps: DeliveryDeps, certificateId: stri
     {
       to: cert.phone,
       certificateNumber: cert.certificateNumber,
-      link: pdfLink(deps.webUrl, cert.certificateNumber, cert.downloadToken),
+      link: candidateLink(deps.webUrl, cert.certificateNumber, cert.downloadToken),
       idempotencyKey: certificateId,
     },
     async (channel: Channel) => {

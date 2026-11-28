@@ -46,4 +46,4 @@ export const fixturesOn = import.meta.env.VITE_FIXTURES === '1';
 // A separate key per mode, so a sample session is never sent to a real service.
 export const sessionStore = createSessionStore(() => window.sessionStorage, fixturesOn ? 'diva.session.sample' : 'diva.session');
 
-export const useSession = () => useSyncExternalStore(sessionStore.subscribe, sessionStore.get);
+export const useSession = () => useSyncExternalStore(sessionStore.subscribe, sessionStore.get, sessionStore.get);

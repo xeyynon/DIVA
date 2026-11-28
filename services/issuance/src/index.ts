@@ -4,7 +4,7 @@ import { consume, log, startRelay } from '@diva/platform';
 import { createIssuanceApp } from './app';
 import { loadIssuerKey, publicJwkOf } from './domain/credential';
 import { issuanceHandlers } from './handlers';
-import { openDatabase, startDeliveryFromEnv, webUrlFromEnv } from './runtime';
+import { issuerNameFromEnv, openDatabase, startDeliveryFromEnv, webUrlFromEnv } from './runtime';
 
 const logger = log('issuance');
 
@@ -19,6 +19,7 @@ async function main() {
     issuer,
     publicJwk: publicJwkOf(process.env.ISSUER_PRIVATE_JWK!),
     webUrl: webUrlFromEnv(),
+    issuerName: issuerNameFromEnv(),
   });
   const port = Number(process.env.PORT || PORTS.issuance);
   const server = app.listen(port, () => logger.info('listening', { port }));

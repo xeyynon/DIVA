@@ -80,7 +80,7 @@ const CERTIFICATES: CertificateView[] = [
   certificate(1, 'VALID', 'Asha Example'),
   certificate(2, 'CANCELLED', 'Ravi Sample'),
   certificate(3, 'REPLACED', 'Meena Placehlder', 'DIVA-2026-000004'),
-  certificate(4, 'VALID', 'Meena Placeholder'),
+  { ...certificate(4, 'VALID', 'Meena Placeholder'), delivery: 'FAILED' },
 ];
 
 // Masked by hand: masking is the verification service's job.
@@ -90,6 +90,13 @@ const MASKED: Record<string, string> = {
   'DIVA-2026-000003': 'M*** P***',
   'DIVA-2026-000004': 'M*** P***',
 };
+
+// A drawing, not a real QR code: the issuance service makes the real one.
+const SAMPLE_QR = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="160" height="160"><rect x="2" y="2" width="96" height="96" fill="none" stroke="black" stroke-dasharray="6 5" stroke-width="2"/><text x="50" y="46" font-family="sans-serif" font-size="14" text-anchor="middle">SAMPLE</text><text x="50" y="66" font-family="sans-serif" font-size="12" text-anchor="middle">no QR</text></svg>',
+)}`;
+
+export const SAMPLE_LINK_TOKEN = 'sample-link';
 
 function found<T>(value: T | undefined): T {
   if (value === undefined) throw new ApiError(404, 'NOT_FOUND', 'Not in the sample data.');
@@ -118,8 +125,41 @@ export function createFixtureApi(getUser: () => JwtClaims | undefined): Api {
     },
     decide: readOnly,
     history: async (batchId) => (batchId === 'sample-batch-submitted' ? HISTORY : []),
-    certificates: async (batchId) => CERTIFICATES.filter((c) => c.batchId === batchId),
+    certificates: async (batchId) =>
+      CERTIFICATES.filter((c) => c.batchId === batchId).map((c) =>
+        getUser()?.role === 'STATE_OFFICER' ? { ...c, candidateUrl: `/certificate/${c.certificateNumber}?t=${SAMPLE_LINK_TOKEN}` } : c,
+      ),
+    certificatePage: async (certificateNumber, linkToken) => {
+      const match = found(CERTIFICATES.find((c) => c.certificateNumber === certificateNumber && linkToken === SAMPLE_LINK_TOKEN));
+      const { holderName, courseName, issuedAt, status, replacedBy } = match;
+      return {
+        certificateNumber,
+        holderName,
+        courseName,
+        issuerName: 'DIVA Skills Programme (sample issuer)',
+        issuedAt,
+        status,
+        replacedBy,
+        verifyUrl: `/verify/${certificateNumber}`,
+        pdfUrl: '',
+        qrDataUrl: SAMPLE_QR,
+      };
+    },
     cancelCertificate: readOnly,
+    resendCertificate: readOnly,
+    withheld: async (batchId) =>
+      batchId === 'sample-batch-approved'
+        ? [
+            {
+              batchId,
+              candidateId: 'SAMPLE-001',
+              fullName: 'Sample Other Person',
+              existingCertificateNumber: 'DIVA-2026-000001',
+              existingHolderName: 'Asha Example',
+              recordedAt: '2026-11-25T10:21:00.000Z',
+            },
+          ]
+        : [],
     verify: async (certificateNumber): Promise<VerifyResult> => {
       const checkedAt = new Date().toISOString();
       if (certificateNumber === 'DIVA-2026-000005') return { certificateNumber, status: 'INVALID', checkedAt };

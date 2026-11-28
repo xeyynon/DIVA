@@ -12,7 +12,8 @@ html {
 
 body {
   margin: 0;
-  background: var(--bg);
+  min-height: 100dvh;
+  background: var(--bg) var(--bg-gradient);
   color: var(--text);
   font: 400 var(--text-m) / 1.5 var(--font);
   font-synthesis: none;
@@ -30,8 +31,10 @@ h1 {
   font-size: var(--text-xl);
 }
 
-h1[tabindex='-1']:focus {
+h1[tabindex='-1']:focus,
+h1[tabindex='-1']:focus-visible {
   outline: none;
+  box-shadow: none;
 }
 
 h2 {
@@ -156,7 +159,7 @@ a.button {
   max-width: 460px;
   height: auto;
   justify-self: center;
-  filter: drop-shadow(0 8px 12px var(--line)); /* a sheet of paper lying on the page */
+  filter: drop-shadow(0 8px 12px var(--shadow)); /* a sheet of paper lying on the page */
 }
 
 .art-paper {
@@ -295,7 +298,7 @@ a.button {
 .card {
   background: var(--surface);
   border-radius: var(--radius);
-  box-shadow: 0 8px 20px -14px var(--field-line);
+  box-shadow: 0 8px 20px -14px var(--shadow);
 }
 
 form.card {
@@ -578,6 +581,29 @@ textarea {
   color: var(--on-action);
 }
 
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.warning {
+  margin-bottom: var(--space-4);
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 2px solid var(--warn-text);
+  border-radius: var(--radius);
+}
+
+.warning h3 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-l);
+}
+
+.warning h3 svg {
+  color: var(--warn-text);
+}
+
 .button-danger {
   border-color: var(--danger-text);
   color: var(--danger-text);
@@ -628,7 +654,7 @@ form.card:not(.panel) {
   border-spacing: 0;
   background: var(--surface);
   border-radius: var(--radius);
-  box-shadow: 0 8px 20px -14px var(--field-line);
+  box-shadow: 0 8px 20px -14px var(--shadow);
 }
 
 .table caption {
@@ -757,51 +783,6 @@ form.card:not(.panel) {
   stroke: var(--surface);
 }
 
-.path {
-  display: grid;
-  gap: var(--space-2);
-  margin: var(--space-4) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.path li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  color: var(--text-muted);
-}
-
-.path li[aria-current='step'] {
-  border: 2px solid var(--action);
-}
-
-.path strong {
-  display: block;
-  color: var(--text);
-}
-
-.path .path-done svg {
-  color: var(--ok-text);
-}
-
-.path .path-progress svg {
-  color: var(--action);
-}
-
-.path .path-warn svg {
-  color: var(--warn-text);
-}
-
-@media (min-width: 760px) {
-  .path {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
 .work-side:empty {
   display: none;
 }
@@ -866,6 +847,318 @@ input[type='file']::file-selector-button {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* ---------- the holder's certificate ---------- */
+
+.cert-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-5);
+}
+
+@media (min-width: 960px) {
+  .cert-layout {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+}
+
+.cert {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+  filter: drop-shadow(0 12px 18px var(--shadow));
+}
+
+.cert text { font-family: var(--font); fill: var(--cert-ink); }
+.cert-paper { fill: var(--cert-paper); }
+.cert-stop-a { stop-color: var(--cert-accent); }
+.cert-stop-b { stop-color: var(--cert-accent-deep); }
+.cert-rule { fill: none; stroke: var(--cert-line); stroke-width: 2; }
+.cert text.cert-issuer { font-size: 28px; font-weight: 600; fill: var(--cert-accent); }
+.cert text.cert-title { font-size: 58px; font-weight: 600; letter-spacing: 1px; }
+.cert text.cert-small { font-size: 24px; fill: var(--cert-muted); }
+.cert text.cert-holder { font-size: 68px; font-weight: 600; }
+.cert text.cert-course { font-size: 40px; font-weight: 600; }
+.cert text.cert-label { font-size: 20px; fill: var(--cert-muted); }
+.cert text.cert-fact { font-size: 28px; }
+.cert text.cert-number { font-family: var(--font-mono); font-size: 30px; }
+.cert-seal { fill: var(--cert-accent); }
+.cert-seal-ring { fill: none; stroke: var(--cert-paper); stroke-width: 3; stroke-dasharray: 4 4; }
+.cert-seal-tick { fill: none; stroke: var(--cert-paper); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.cert-stamp-box { fill: var(--cert-paper); stroke: var(--cert-bad); stroke-width: 10; }
+.cert text.cert-stamp { font-size: 108px; font-weight: 700; letter-spacing: 8px; fill: var(--cert-bad); }
+
+/* The drawing is about a third of its size on a phone: the small lines get more units so they can be read. */
+@media (max-width: 640px) {
+  .cert text.cert-issuer { font-size: 32px; }
+  .cert text.cert-small { font-size: 34px; }
+  .cert text.cert-label { font-size: 31px; }
+  .cert text.cert-fact { font-size: 36px; }
+  .cert text.cert-number { font-size: 40px; }
+}
+
+.glass {
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+}
+
+@supports (backdrop-filter: blur(10px)) {
+  .glass {
+    background: var(--glass-bg);
+    backdrop-filter: blur(10px);
+  }
+}
+
+.actions-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.actions-panel .button {
+  justify-content: center;
+  text-align: center;
+}
+
+.actions-panel p {
+  margin: var(--space-2) 0 0;
+}
+
+.actions-panel p:empty {
+  margin: 0;
+}
+
+@media (min-width: 960px) {
+  .actions-panel {
+    position: sticky;
+    top: var(--space-4);
+  }
+}
+
+/* The one primary action, and the Valid mark. */
+.button-glow {
+  box-shadow: 0 0 18px var(--glow-accent);
+}
+
+.valid-glow .state-mark {
+  filter: drop-shadow(0 0 6px var(--glow-ok));
+}
+
+.page:has(.cert-layout) {
+  max-width: 1240px;
+}
+
+/* ---------- app shell ---------- */
+
+.app-bar.glass {
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+
+.app-user .button,
+.sidebar .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.icon {
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sidebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+
+.sidebar nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.nav-link[aria-current='page'] {
+  background: var(--shade);
+  color: var(--action);
+  font-weight: 600;
+}
+
+.sidebar-user {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.sidebar-user p {
+  margin: 0;
+}
+
+.sidebar-user p span {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+.shell main {
+  min-width: 0;
+}
+
+.sidebar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Phone: name and buttons share the first row, the links sit under them. */
+@media (max-width: 899px) {
+  .sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'brand actions'
+      'nav nav'
+      'who who';
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .sidebar .app-name {
+    grid-area: brand;
+  }
+
+  .sidebar .app-name span {
+    display: none;
+  }
+
+  .sidebar nav {
+    grid-area: nav;
+  }
+
+  .sidebar-user {
+    display: contents;
+  }
+
+  .sidebar-user p {
+    grid-area: who;
+    font-size: var(--text-s);
+  }
+
+  .sidebar-user p span {
+    display: inline;
+    margin-left: var(--space-2);
+  }
+
+  .sidebar-actions {
+    grid-area: actions;
+  }
+
+  .theme-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 900px) {
+  .shell {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .sidebar {
+    position: sticky;
+    top: 0;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: var(--space-5);
+    height: 100dvh;
+    overflow-y: auto;
+    padding: var(--space-5) var(--space-4);
+    border-width: 0 1px 0 0;
+  }
+
+  .sidebar .app-name span {
+    display: none;
+  }
+
+  .sidebar nav {
+    flex-direction: column;
+  }
+
+  .sidebar-user {
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: auto;
+  }
+
+  .sidebar-actions {
+    flex-direction: column;
+  }
+}
+
+/* The one primary action, keyboard focus and the Valid mark. */
+.button-primary {
+  box-shadow: 0 0 18px var(--glow-accent);
+}
+
+:focus-visible {
+  box-shadow: 0 0 0 5px var(--glow-accent);
+}
+
+.sheet .status-ok svg {
+  filter: drop-shadow(0 0 8px var(--glow-ok));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  main {
+    animation: page-in 220ms cubic-bezier(0.2, 0, 0, 1) backwards;
+  }
+
+  @keyframes page-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
+
+@media (pointer: coarse) {
+  .nav-link {
+    min-height: 44px;
+  }
 }
 
 @media (pointer: coarse) {

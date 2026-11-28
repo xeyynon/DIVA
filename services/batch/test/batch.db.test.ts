@@ -169,6 +169,21 @@ describe.skipIf(!integration)('batch service against Postgres', () => {
     ]);
   });
 
+  it('IV-B3: every batch past draft names the submission it shows', async () => {
+    const { centre, officer } = people();
+    const created = (await upload(centre, await newCourse())).body as BatchView;
+    const { batchId } = created;
+    expect(created).not.toHaveProperty('submissionVersion');
+
+    expect((await submit(centre, batchId).expect(200)).body.submissionVersion).toBe(1);
+    await deliver('BatchReturned', batchId, 1, { batchId, stage: 'DISTRICT', reason: 'check it', by: officer(1).sub });
+    expect((await get(centre, `/batches/${batchId}`)).body).toMatchObject({ status: 'RETURNED', submissionVersion: 1 });
+
+    await submit(centre, batchId).expect(200);
+    expect((await get(officer(1), `/batches/${batchId}`)).body.submissionVersion).toBe(2);
+    expect((await get(officer(1), '/batches')).body).toContainEqual(expect.objectContaining({ batchId, submissionVersion: 2 }));
+  });
+
   it('ignores a workflow event that is older than the one already applied', async () => {
     const { centre, officer } = people();
     const { batchId } = (await upload(centre, await newCourse())).body as BatchView;

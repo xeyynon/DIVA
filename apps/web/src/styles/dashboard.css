@@ -1,0 +1,124 @@
+/* Dashboard tiles and the batch progress tracker. Colours and effects come from tokens only.
+   The tiles also carry the shared .glass class; everything else stays on the solid .card surface. */
+
+.dashboard-tiles,
+.dashboard-recent {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-tiles {
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+}
+
+.dashboard-tiles > li,
+.dashboard-recent > li {
+  min-width: 0;
+  padding: var(--space-4);
+}
+
+.dashboard-tiles p,
+.dashboard-recent p {
+  margin: 0;
+}
+
+.dashboard-tiles .dashboard-value {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-note {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+.dashboard-recent-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.batch-progress {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.batch-progress li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+  padding-top: var(--space-2);
+  border-top: 3px solid var(--line);
+  font-size: var(--text-s);
+  overflow-wrap: break-word;
+}
+
+.batch-progress li span {
+  color: var(--text-muted);
+}
+
+.batch-progress .batch-progress-done {
+  border-top-color: var(--ok-text);
+}
+
+.batch-progress-done svg {
+  color: var(--ok-text);
+}
+
+.batch-progress li[aria-current='step'] {
+  border-top-color: var(--action);
+}
+
+.batch-progress li[aria-current='step'] svg {
+  border-radius: 50%;
+  color: var(--action);
+  box-shadow: 0 0 18px var(--glow-accent, transparent);
+}
+
+.batch-progress li.batch-progress-warn[aria-current='step'] {
+  border-top-color: var(--warn-text);
+}
+
+.batch-progress li.batch-progress-warn[aria-current='step'] svg {
+  color: var(--warn-text);
+  box-shadow: none;
+}
+
+.batch-progress li.batch-progress-blocked[aria-current='step'] {
+  border-top-color: var(--danger-text);
+}
+
+.batch-progress li.batch-progress-blocked[aria-current='step'] svg {
+  color: var(--danger-text);
+  box-shadow: none;
+}
+
+/* On a phone the steps stack: mark and name on one line, the detail under them. */
+@media (max-width: 640px) {
+  .batch-progress {
+    grid-template-columns: 1fr;
+  }
+
+  .batch-progress li {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: var(--space-2);
+  }
+
+  .batch-progress li span {
+    grid-column: 2;
+  }
+}

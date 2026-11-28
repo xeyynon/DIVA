@@ -1,17 +1,20 @@
 import type { WorkflowView } from '@diva/contracts';
 import { useRef, useState } from 'react';
-import { api, ApiError } from '../api';
+import { api } from '../api';
 import type { Decision } from '../api/client';
+import { sendDecision } from '../decision';
 import { messageOf } from './Loaded';
 
 type Props = {
   batchId: string;
+  /** From the batch shown beside this panel. */
+  submissionVersion: number | undefined;
   onDecided: (view: WorkflowView, action: Decision['action']) => void;
   /** The batch changed under us: reload it. */
   onConflict: (message: string) => void;
 };
 
-export function DecisionPanel({ batchId, onDecided, onConflict }: Props) {
+export function DecisionPanel({ batchId, submissionVersion, onDecided, onConflict }: Props) {
   const [reason, setReason] = useState('');
   const [confirmReject, setConfirmReject] = useState(false);
   const [error, setError] = useState<string>();
@@ -33,10 +36,11 @@ export function DecisionPanel({ batchId, onDecided, onConflict }: Props) {
     setBusy(true);
     setError(undefined);
     try {
-      onDecided(await api.decide(batchId, action === 'approve' ? { action } : { action, reason: trimmed }), action);
+      const result = await sendDecision(api, batchId, action, trimmed, submissionVersion);
+      if ('view' in result) onDecided(result.view, action);
+      else onConflict(result.conflict);
     } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 409) onConflict('Already decided by another officer.');
-      else setError(`Couldn't record the decision. ${messageOf(cause)}`);
+      setError(`Couldn't record the decision. ${messageOf(cause)}`);
     } finally {
       inFlight.current = false;
       setBusy(false);

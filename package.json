@@ -16,7 +16,8 @@
     "gen-keys": "tsx scripts/gen-keys.ts",
     "up": "docker compose -f docker-compose.yml -f docker/compose.dev.yml up -d --build --wait",
     "test:scenarios": "node scripts/test-scenarios.mjs",
-    "demo:reset": "node scripts/demo-reset.mjs"
+    "demo:reset": "node scripts/demo-reset.mjs",
+    "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

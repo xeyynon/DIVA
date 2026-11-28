@@ -6,16 +6,30 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { eq } from 'drizzle-orm';
+import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getRedis, outboxTable, type Db } from '@diva/platform';
-import { certificates } from '../src/db/schema';
+import { createIssuanceApp } from '../src/app';
+import { certificates, deliveryResends } from '../src/db/schema';
 import { loadIssuerKey, type IssuerKey } from '../src/domain/credential';
 import { startDeliveryWorker } from '../src/delivery/queue';
 import { createHttpSender } from '../src/delivery/providers';
 import { issuanceHandlers } from '../src/handlers';
 import { startFakeProvider } from './fake-provider';
 import { startSimulator } from './real-simulator';
-import { approval, candidates, DATABASE_URL, enabled, freshIssuanceDb, REDIS_URL, submission, testIssuerJwk, until } from './support';
+import {
+  approval,
+  bearer,
+  candidates,
+  DATABASE_URL,
+  enabled,
+  freshIssuanceDb,
+  REDIS_URL,
+  submission,
+  TEST_JWT_SECRET,
+  testIssuerJwk,
+  until,
+} from './support';
 
 const outbox = outboxTable('issuance');
 const serviceDir = fileURLToPath(new URL('..', import.meta.url));
@@ -187,6 +201,71 @@ describe.skipIf(!enabled)('delivery against real Postgres and Redis', () => {
     }
   }, 60_000);
 
+  it('a failed delivery can be sent again by the state office: delivered once, and recorded', async () => {
+    process.env.JWT_SECRET = TEST_JWT_SECRET;
+    const sim = await startSimulator({ whatsappFailRate: 0, answerDelayMs: 0, seed: 1 });
+    await sim.control('whatsapp', 'fail');
+    await sim.control('sms', 'fail');
+    const batchId = await approveBatch(2, 'RESEND');
+    const worker = startDeliveryWorker({
+      db,
+      send: createHttpSender({ whatsapp: `${sim.url}/whatsapp/send`, sms: `${sim.url}/sms/send` }, 1000),
+      webUrl: 'http://web.test',
+      maxAttempts: 2,
+      baseDelayMs: 50,
+      sweepMs: 100,
+      requeueAfterMs: 1000,
+    });
+    try {
+      await until(async () => (await rowsOf(batchId)).every((r) => r.deliveryState === 'FAILED'), 30_000, 'FAILED');
+      const [cert, other] = await rowsOf(batchId);
+      const app = createIssuanceApp({ db, issuer, publicJwk: {}, webUrl: 'http://web.test' });
+      const resend = async (id: string, role: 'STATE_OFFICER' | 'CENTRE' = 'STATE_OFFICER') =>
+        request(app).post(`/certificates/${id}/resend`).set('authorization', await bearer({ role }));
+
+      expect((await resend(cert!.certificateId, 'CENTRE')).status).toBe(403);
+      expect((await request(app).post(`/certificates/${cert!.certificateId}/resend`)).status).toBe(401);
+      expect((await resend(randomUUID())).status).toBe(404);
+
+      await sim.control('whatsapp', 'ok');
+      await sim.control('sms', 'ok');
+      const both = await Promise.all([resend(cert!.certificateId), resend(cert!.certificateId)]);
+      expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(both.find((r) => r.status === 200)!.body).toMatchObject({ delivery: 'PENDING', status: 'VALID' });
+
+      const row = async () =>
+        (await db.select().from(certificates).where(eq(certificates.certificateId, cert!.certificateId)))[0]!;
+      await until(async () => (await row()).deliveryState === 'DELIVERED_WHATSAPP', 30_000, 'delivered after resend');
+      await new Promise((r) => setTimeout(r, 500));
+      const sent = (await sim.sent()).filter((m) => m.idempotencyKey === cert!.certificateId);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.repeats).toBe(0);
+      // the one that was not asked for stays failed
+      expect((await sim.sent()).filter((m) => m.idempotencyKey === other!.certificateId)).toHaveLength(0);
+
+      const log = await db.select().from(deliveryResends).where(eq(deliveryResends.certificateId, cert!.certificateId));
+      expect(log).toHaveLength(1);
+      expect(log[0]).toMatchObject({ requestedBy: 'test-user', failedAttempts: 2 });
+      expect(log[0]!.failedError).toContain('503');
+      expect(Date.now() - log[0]!.requestedAt.getTime()).toBeLessThan(60_000);
+      const events = (await db.select().from(outbox).where(eq(outbox.aggregateId, cert!.certificateId))).sort(
+        (a, b) => a.aggregateVersion - b.aggregateVersion,
+      );
+      expect(events.map((e) => [e.type, e.aggregateVersion])).toEqual([
+        ['CertificateIssued', 1],
+        ['CertificateDeliveryFailed', 2],
+        ['CertificateDelivered', 3],
+      ]);
+
+      expect((await resend(cert!.certificateId)).status).toBe(409); // already delivered
+      await db.update(certificates).set({ status: 'CANCELLED' }).where(eq(certificates.certificateId, other!.certificateId));
+      expect((await resend(other!.certificateId)).status).toBe(409); // failed, but no longer valid
+    } finally {
+      await worker.stop();
+      await sim.close();
+    }
+  }, 90_000);
+
   it('sends nothing for a certificate cancelled before delivery', async () => {
     const provider = await startFakeProvider();
     const batchId = await approveBatch(2, 'CANCELLED');
@@ -205,7 +284,7 @@ describe.skipIf(!enabled)('delivery against real Postgres and Redis', () => {
       expect(provider.sent).toHaveLength(1);
       const second = (await rowsOf(batchId)).find((r) => r.certificateId !== first!.certificateId)!;
       expect(provider.sent[0]!.message.link).toBe(
-        `http://web.test/api/issuance/certificates/${second.certificateNumber}/pdf?t=${second.downloadToken}`,
+        `http://web.test/certificate/${second.certificateNumber}?t=${second.downloadToken}`,
       );
     } finally {
       await worker.stop();

@@ -14,6 +14,7 @@ Events between services are documented separately in [EVENTS.md](EVENTS.md).
 5. [Partner webhooks and signatures](#5-partner-webhooks-and-signatures)
 6. [Internal APIs](#6-internal-apis)
 7. [Simulators (test only)](#7-simulators-test-only)
+8. [Known limits](#8-known-limits)
 
 ---
 
@@ -50,7 +51,8 @@ The curl examples use bash quoting. In Windows PowerShell, call `curl.exe` (not 
 ### Requests and responses
 - Bodies are JSON (`content-type: application/json`), except the CSV upload, which is `multipart/form-data`.
 - **Correlation id:** send `x-correlation-id` to follow one request through every service's logs and the events it causes. It may be 1–128 characters from letters, digits and `_ . : -`. If it is missing or does not fit, the service creates one. The response carries the id in the same header.
-- **Size limit:** a JSON body may be at most 1 MB.- **Health:** every service answers `GET /health` with
+- **Size limit:** a JSON body may be at most 1 MB.
+- **Health:** every service answers `GET /health` with
   ```json
   { "status": "ok", "service": "verification", "db": "ok", "redis": "ok" }
   ```
@@ -66,11 +68,11 @@ Every error, from every service, has the same shape:
 | HTTP | `code` | When |
 |---|---|---|
 | 401 | `UNAUTHENTICATED` | no token or API key, or it is invalid or expired |
-| 403 | `FORBIDDEN` | wrong role, wrong district, not your workflow step, or a delegation that has ended |
+| 403 | `FORBIDDEN` | wrong role, wrong district, not your workflow step, or not yours to see |
 | 404 | `NOT_FOUND` | the resource does not exist |
 | 409 | `CONFLICT` | already decided, already voted, or the batch is not in the right state |
 | 413 | `TOO_MANY_ITEMS` | more than 1,000 numbers in one partner request, or a JSON body over 1 MB |
-| 422 | `VALIDATION_FAILED` | the body or file is invalid, including JSON that cannot be read. `details` lists the bad fields as `{ field, message }`; for CSV uploads it lists every bad row (see [6.2](#62-batch-4001)) |
+| 422 | `VALIDATION_FAILED` | the body or file is invalid, including JSON that cannot be read and a value that cannot be stored (such as a NUL character). `details` lists the bad fields as `{ field, message }`; for CSV uploads it lists every bad row (see [6.2](#62-batch-4001)) |
 | 429 | `RATE_LIMITED` | the partner key has used up its rate limit; wait for `Retry-After` seconds |
 | 503 | `UNAVAILABLE` | the service cannot answer right now; try again later |
 
@@ -155,15 +157,33 @@ curl -s http://localhost:4004/verify/DIVA-2026-000123
 This response never contains the holder's full name, phone number or marks, only the masked name.
 
 ### `GET /certificates/:number/pdf?t=<token>` (issuance, port 4003)
-No login: **the token is the permission**. Each certificate has its own random token, sent only inside the holder's WhatsApp or SMS link, which has the form
+No login: **the token is the permission**. Each certificate has its own random token, sent inside the holder's WhatsApp or SMS link. That link opens the holder's page in the web app:
 
 ```
-<PUBLIC_WEB_URL>/api/issuance/certificates/<number>/pdf?t=<token>
+<PUBLIC_WEB_URL>/certificate/<number>?t=<token>
 ```
 
-A missing or wrong token and an unknown number all answer `404 NOT_FOUND`, so walking certificate numbers reveals nothing. The PDF is produced at the moment you open it: a cancelled or replaced certificate is printed as **not valid**. Its QR code opens `<PUBLIC_WEB_URL>/verify/<number>`. `PUBLIC_WEB_URL` defaults to `http://localhost:5173`. The PDF fonts cover Latin letters only.
+The page gets the PDF from `<PUBLIC_WEB_URL>/api/issuance/certificates/<number>/pdf?t=<token>`.
+
+A missing or wrong token and an unknown number all answer `404 NOT_FOUND`, so walking certificate numbers reveals nothing. The PDF is a designed landscape A4 page, produced at the moment you open it: a cancelled or replaced certificate is printed as **not valid**. Its QR code opens `<PUBLIC_WEB_URL>/verify/<number>`. `PUBLIC_WEB_URL` defaults to `http://localhost:5173`. The built-in PDF fonts can draw Western European (Windows-1252) characters only: a name, course or issuer with other characters is printed as a note to see the online certificate, never as wrong letters.
 
 In the demo, the links "sent" to candidates can be read from the simulator: `GET http://localhost:4090/sent`.
+
+### `GET /certificates/:number/view?t=<token>` (issuance, port 4003)
+No login; the same token rule and the same `404` as the PDF. It feeds the holder's page and answers with the full name, because the secret token shows that this is the holder's own link.
+
+```ts
+CertificatePublicView = {
+  certificateNumber, holderName, courseName,
+  issuerName,      // environment ISSUER_NAME, default "DIVA Skills Programme (sample issuer)"
+  issuedAt,
+  status: 'VALID' | 'CANCELLED' | 'REPLACED',
+  replacedBy?,
+  verifyUrl,       // <PUBLIC_WEB_URL>/verify/<number>
+  pdfUrl,          // <PUBLIC_WEB_URL>/api/issuance/certificates/<number>/pdf?t=<token>
+  qrDataUrl        // PNG data URL of a QR code for verifyUrl
+}
+```
 
 ### `GET /.well-known/jwks.json` (issuance, port 4003)
 No login. Returns `{ "keys": [ ... ] }` with the Ed25519 public key that signs every credential. Anyone can use it to check a certificate's signed JSON (`credentialJws`, a compact JWS with `alg: EdDSA`) offline. Verification gets the same key from its configuration, so it does not depend on issuance being up.
@@ -334,7 +354,7 @@ def is_valid_diva_signature(raw_body: bytes, timestamp: str, signature: str, sec
 
 ## 6. Internal APIs
 
-These serve the web app. Unless the **Role** column says `none`, send `Authorization: Bearer <token>` (`$TOKEN` in the examples). **signed in** means the contract names no particular role for that endpoint. Officers see only their own district and their own stage.
+These serve the web app. Unless the **Role** column says `none`, send `Authorization: Bearer <token>` (`$TOKEN` in the examples). **signed in** means the contract names no particular role for that endpoint. District officers read only their own district's batches and history; the queue and decisions are also limited to the caller's stage. `QUALITY_REVIEWER` has no batch access yet (`403` on batch list, detail and history).
 
 To set the variables the examples use (bash; run identity and batch first):
 
@@ -391,7 +411,7 @@ curl -s -X POST http://localhost:4001/batches \
 | Rule | Detail |
 |---|---|
 | Encoding | UTF-8 only; other files are refused |
-| Numbers (`attendance_pct`, `marks`) | at most 2 decimals, no `%` sign |
+| Numbers (`attendance_pct`, `marks`) | at most 6 digits before the decimal point and 2 after it, no `%` sign |
 | Pass marks | both minimums are inclusive: exactly the minimum passes |
 | `attendance_pct` | 0 to 100 |
 | `marks` | 0 or more |
@@ -404,6 +424,8 @@ curl -s -X POST http://localhost:4001/batches \
 | Broken quoting | only that row is reported, because the rest of the file cannot be read reliably |
 
 Sample sheets: [75 valid rows](../services/batch/seed/batch-75-valid.csv) and [a sheet with invalid rows](../services/batch/seed/batch-invalid-rows.csv).
+
+**`candidate_id` must be the candidate's programme-wide enrolment number: one id is one person.** If an eligible candidate's id already holds a `VALID` certificate for the course, that row gets no certificate; it is listed as withheld, with the existing certificate's number and holder name, on the batch page and by `GET /certificates/withheld?batchId=`, so a second person sent with the same id is seen.
 
 A bad sheet is rejected as a whole, with one entry per problem. `row` is the 1-based row in the sheet; the header is row 1.
 
@@ -430,6 +452,7 @@ BatchView   = {
   status: 'DRAFT' | 'SUBMITTED' | 'RETURNED' | 'REJECTED' | 'DISTRICT_APPROVED' | 'STATE_APPROVED',
   candidates: { candidateId, fullName, eligible, reasons: string[] }[],
   lastReason?,   // reason of the latest return or reject
+  submissionVersion?,  // absent while DRAFT
   updatedAt
 }
 ```
@@ -439,18 +462,20 @@ BatchView   = {
 | Method | Path | Role | Body | Returns |
 |---|---|---|---|---|
 | GET | `/queue` | DISTRICT_OFFICER, STATE_OFFICER | | `QueueItem[]`: own district, own stage only |
-| POST | `/batches/:batchId/decision` | DISTRICT_OFFICER, STATE_OFFICER | `{ action, reason? }` | `WorkflowView` |
+| POST | `/batches/:batchId/decision` | DISTRICT_OFFICER, STATE_OFFICER | `{ action, reason?, submissionVersion? }` | `WorkflowView` |
 | GET | `/batches/:batchId/history` | signed in | | `AuditEntry[]` |
 
 - Delegation (`POST /delegations`, for an officer on leave) and the quality-review stage are **designed, not built**.
-- `action` is `approve`, `reject` or `return`. `reason` is required for `reject` and `return`: at least 3 characters, not counting surrounding spaces.
+- `action` is `approve`, `reject` or `return`. `reason` is required for `reject` and `return`: at least 3 characters, not counting surrounding spaces. If `reason` is sent with `approve` it must also be at least 3 characters; leave it out otherwise (`""` gives `422`).
 - A batch needs **two different district officers** to approve before it moves to the state office.
+- Send `submissionVersion` (from the queue item or the batch) with a decision. If it is not the batch's current submission, because the batch was resubmitted after you opened it, the answer is `409 CONFLICT`: reload and look again. The web app always sends it. It is optional, and a decision without it applies to the current submission.
 - **One** officer's `return` or `reject` closes the stage at once. An approval cannot be changed on the same submission.
-- A `RETURNED` batch can be fixed and resubmitted. `REJECTED` is final.
+- A `RETURNED` batch can be resubmitted; its rows are decided again under the current rules. No call edits a batch's rows, so corrected data goes in as a new upload. `REJECTED` is final.
 - `403 FORBIDDEN` means you may never do this: wrong role, wrong district, or the state office acting before district approval.
 - `409 CONFLICT` means the batch moved on: the stage has already passed or closed (a late third officer gets this), or you already voted. Two officers approving at the same moment still move the batch forward exactly once.
 
 ```bash
+# sign in as an officer first: set TOKEN as above, with officer.north.1
 curl -s -X POST "http://localhost:4002/batches/$BATCH_ID/decision" \
   -H "Authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' \
@@ -460,7 +485,7 @@ curl -s -X POST "http://localhost:4002/batches/$BATCH_ID/decision" \
 **Shapes:**
 
 ```ts
-QueueItem    = { batchId, district, courseName, candidates, eligible, stage: 'DISTRICT' | 'QUALITY' | 'STATE', votes, submittedAt }
+QueueItem    = { batchId, district, courseName, candidates, eligible, stage: 'DISTRICT' | 'QUALITY' | 'STATE', votes, submittedAt, submissionVersion? }
 WorkflowView = { batchId, status, votes: { officerId, at }[] }
 // history is visible to the state office, the district's officers and the centre that owns the batch
 AuditEntry   = { at, actorId, action, stage, reason?, ruleVersion? }
@@ -472,21 +497,36 @@ AuditEntry   = { at, actorId, action, stage, reason?, ruleVersion? }
 |---|---|---|---|---|
 | GET | `/certificates?batchId=` | signed in | | `CertificateView[]`, scoped (below) |
 | GET | `/certificates/:number/pdf?t=` | none (token) | | PDF ([section 3](#3-public-api-verification)) |
+| GET | `/certificates/:number/view?t=` | none (token) | | `CertificatePublicView` |
+| GET | `/certificates/withheld?batchId=` | signed in | | `WithheldView[]`, scoped like the certificate list |
+| POST | `/certificates/:certificateId/resend` | STATE_OFFICER | | `CertificateView`, delivery back to `PENDING` |
 | POST | `/certificates/:certificateId/cancel` | STATE_OFFICER | `{ reason }` | `CertificateView` |
 | POST | `/certificates/:certificateId/replace` | STATE_OFFICER | `{ fullName?, reason }` | `CertificateView` of the **new** certificate |
 | GET | `/.well-known/jwks.json` | none | | the public signing key |
 
 - A centre may list only its own batches' certificates and a district officer only their district's (otherwise `403`); the state office and quality reviewers may list any. A batch issuance has not heard of gives an empty list.
-- `reason` is 3 to 500 characters. Cancelling or replacing a certificate that is not `VALID` gives `409`.
+- `reason` is 3 to 500 characters. A replacement `fullName` is 1 to 200 characters, with no line breaks, tabs or other control characters. Cancelling or replacing a certificate that is not `VALID` gives `409`.
 - Replacing issues a new certificate and marks the old one `REPLACED`, pointing to the new number.
-- Delivery: WhatsApp first, then SMS; up to 5 attempts with waits of 1, 2, 4 and 8 seconds, then `FAILED`.
+- Delivery: WhatsApp first, then SMS; up to 5 attempts with waits of 1, 2, 4 and 8 seconds, then `FAILED`. Nothing re-sends it automatically.
+- **Re-send** works only on a `VALID` certificate whose delivery is `FAILED`; otherwise `409` (also when two requests arrive at once, for the second). It gives a fresh set of attempts with the same idempotency key, and records who asked and when. An unknown id gives `404`.
+
+- **Withheld:** the eligible candidates of an approved batch who got no certificate because their id already holds a valid one for the course, recorded in the same transaction as the issuing. An empty list means none, or a batch issuance has not heard of. Everyone who may see the batch sees the existing holder's name, even if that certificate came from another centre.
 
 ```ts
+WithheldView = {
+  batchId, candidateId,
+  fullName,                    // the name on this batch's sheet
+  existingCertificateNumber,
+  existingHolderName,          // differs from fullName when two people share an id
+  recordedAt
+}
+
 CertificateView = {
   certificateId, certificateNumber, candidateId, holderName, courseName, batchId,
   status: 'VALID' | 'CANCELLED' | 'REPLACED',
   delivery: 'PENDING' | 'DELIVERED_WHATSAPP' | 'DELIVERED_SMS' | 'FAILED',
-  issuedAt, replacedBy?
+  issuedAt, replacedBy?,
+  candidateUrl?   // only in answers to a STATE_OFFICER: the holder's page link, token included
 }
 ```
 
@@ -510,3 +550,13 @@ WhatsApp, SMS and partner systems are not provided by the brief, so a simulator 
 curl -s -X POST http://localhost:4090/control/whatsapp \
   -H 'content-type: application/json' -d '{"mode":"offline"}'
 ```
+
+---
+
+## 8. Known limits
+
+- **Sign-in** (`POST /auth/login`) is not rate limited: passwords can be tried without limit. Production needs a limit per account and per address.
+- **The public check** (`GET /verify/:number`) has no rate limit, and certificate numbers run in sequence, so a script can try them one by one and collect masked names and course names. The partner limit counts requests, not numbers.
+- **No paging:** `GET /batches` returns every batch you may see, with all its candidates, in one answer. There is no paging.
+- **Rebuilding verification** (`npm run rebuild -w @diva/verification`) needs the whole issuance event stream. It refuses an empty stream but cannot tell that a stream is incomplete, so rebuilding after a partial loss would drop certificates.
+- **The certificate PDF** can print Western European (Latin) characters only. Any other name, course or issuer is replaced by a note to see the online certificate.

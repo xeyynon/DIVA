@@ -1,8 +1,8 @@
 // Helpers for the tests that use real Postgres and Redis (npm run dev:infra; DIVA_INTEGRATION=1).
 // They only ever touch the ISSUANCE+VERIFY development database and Redis index, whatever .env says.
 import { randomUUID } from 'node:crypto';
-import { exportJWK, generateKeyPair } from 'jose';
-import { STREAMS, type CandidateDecision, type EventPayload, type EventType } from '@diva/contracts';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { STREAMS, type CandidateDecision, type EventPayload, type EventType, type JwtClaims } from '@diva/contracts';
 import { createDb, getRedis } from '@diva/platform';
 import { migrate } from '../src/db/migrate';
 import { lockTestInfra } from './test-lock';
@@ -25,7 +25,7 @@ export async function freshIssuanceDb() {
   const unlock = await lockTestInfra(opened.pool);
   await migrate(opened.pool);
   await opened.pool.query(
-    'TRUNCATE issuance.certificates, issuance.batch_submissions, issuance.outbox, issuance.inbox',
+    'TRUNCATE issuance.withheld, issuance.delivery_resends, issuance.certificates, issuance.batch_submissions, issuance.outbox, issuance.inbox',
   );
   const redis = getRedis();
   const queues = await redis.keys('bull:diva.*');
@@ -35,6 +35,18 @@ export async function freshIssuanceDb() {
     await opened.pool.end();
   };
   return { ...opened, close };
+}
+
+export const TEST_JWT_SECRET = 'test-only-jwt-secret-0123456789abcdef';
+
+/** An Authorization header value for a signed-in test user. */
+export async function bearer(claims: Omit<JwtClaims, 'sub' | 'name'>) {
+  const token = await new SignJWT({ name: 'Test User', ...claims })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject('test-user')
+    .setExpirationTime('5m')
+    .sign(new TextEncoder().encode(TEST_JWT_SECRET));
+  return `Bearer ${token}`;
 }
 
 export async function testIssuerJwk() {

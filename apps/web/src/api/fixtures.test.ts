@@ -31,6 +31,11 @@ describe('sample data', () => {
     expect(JSON.stringify(result)).not.toContain('Asha');
   });
 
+  it("opens a holder's page only with its link token", async () => {
+    await expect(api.certificatePage('DIVA-2026-000001', 'sample-link')).resolves.toMatchObject({ holderName: 'Asha Example' });
+    await expect(api.certificatePage('DIVA-2026-000001', 'guess')).rejects.toMatchObject({ status: 404 });
+  });
+
   it('refuses writes instead of pretending they happened', async () => {
     await expect(api.submitBatch('sample-batch-submitted')).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });

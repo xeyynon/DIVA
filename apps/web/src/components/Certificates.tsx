@@ -1,12 +1,16 @@
 import type { CertificateView } from '@diva/contracts';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api';
-import { DELIVERY } from '../batchText';
+import { deliveryText } from '../batchText';
+import { focusAfterReload } from '../focusAfter';
+import { certificatesCsv, downloadText } from '../csv';
 import { useRequest } from '../useRequest';
+import { loadWithheld } from '../withheld';
 import { DataTable } from './DataTable';
 import { Loaded, messageOf } from './Loaded';
 import { StatusMark } from './StatusMark';
+import { Withheld } from './Withheld';
 
 function CancelForm({ certificate, onDone, onKeep }: { certificate: CertificateView; onDone: () => void; onKeep: () => void }) {
   const [reason, setReason] = useState('');
@@ -67,11 +71,46 @@ function CancelForm({ certificate, onDone, onKeep }: { certificate: CertificateV
 }
 
 /** The certificates of an approved batch. Only the state office may cancel. */
-export function Certificates({ batchId, eligible, canCancel }: { batchId: string; eligible: number; canCancel: boolean }) {
+type Props = { batchId: string; eligible: number; canCancel: boolean; onCount?: (count: number) => void };
+
+export function Certificates({ batchId, eligible, canCancel, onCount }: Props) {
   const request = useRequest(`certificates:${batchId}`, () => api.certificates(batchId));
+  const withheld = useRequest(`withheld:${batchId}:${canCancel}`, () => loadWithheld(api, batchId, canCancel));
+  const reloadAll = () => {
+    request.reload();
+    withheld.reload();
+  };
+  const count = request.data?.length;
+  useEffect(() => {
+    if (count !== undefined) onCount?.(count);
+  }, [count]);
   const [cancelling, setCancelling] = useState<CertificateView>();
   const [done, setDone] = useState<string>();
   const forbidden = request.error instanceof ApiError && request.error.status === 403;
+  const resending = useRef(false);
+  // The Resend button disappears while the list reloads: put the keyboard back on that row.
+  const focusWanted = useRef<string>(undefined);
+  useEffect(() => focusAfterReload(focusWanted, !request.loading, document), [request.loading]);
+
+  async function resend(certificate: CertificateView) {
+    if (resending.current) return;
+    resending.current = true;
+    setDone(`Re-sending ${certificate.certificateNumber}…`);
+    try {
+      await api.resendCertificate(certificate.certificateId);
+      setDone(`${certificate.certificateNumber} is queued to be sent again. Refresh to see the result.`);
+    } catch (cause) {
+      setDone(
+        cause instanceof ApiError && cause.status === 409
+          ? "This certificate can't be re-sent now."
+          : `Couldn't re-send ${certificate.certificateNumber}. ${messageOf(cause)}`,
+      );
+    } finally {
+      resending.current = false;
+      focusWanted.current = `status-${certificate.certificateId}`;
+      request.reload();
+    }
+  }
 
   return (
     <section aria-labelledby="certificates-heading">
@@ -89,13 +128,23 @@ export function Certificates({ batchId, eligible, canCancel }: { batchId: string
           }}
         />
       )}
+      {!forbidden && withheld.error !== undefined && (
+        <p className="notice" role="alert">
+          Couldn't check for candidates who got no certificate. {messageOf(withheld.error)}
+        </p>
+      )}
+      {!forbidden && canCancel && <Withheld rows={withheld.data ?? []} />}
       {forbidden ? (
         <p className="notice">You don't have access to this batch.</p>
       ) : (
         <Loaded request={request} what="certificates">
           {(list) =>
             list.length === 0 ? (
-              <p>No certificates yet. They are issued shortly after the state office approves.</p>
+              <p>
+                {withheld.data?.length
+                  ? 'No certificate was issued for this batch.'
+                  : 'No certificates yet. They are issued shortly after the state office approves.'}
+              </p>
             ) : (
               <DataTable
                 // Both counts: they differ while issuing, and when someone already holds a valid certificate for the course.
@@ -111,26 +160,47 @@ export function Certificates({ batchId, eligible, canCancel }: { batchId: string
                       </Link>
                     ),
                   },
-                  { header: 'Holder', cell: (c) => c.holderName },
+                  {
+                    header: 'Holder',
+                    cell: (c) => (
+                      <>
+                        {c.holderName}
+                        {c.candidateUrl && (
+                          <p>
+                            <a href={c.candidateUrl} target="_blank" rel="noopener noreferrer">
+                              Open holder's page<span className="visually-hidden"> for {c.certificateNumber}</span>
+                            </a>
+                          </p>
+                        )}
+                      </>
+                    ),
+                  },
                   {
                     header: 'Status',
                     cell: (c) => (
-                      <strong className={c.status === 'VALID' ? 'state status-ok' : 'state status-bad'}>
+                      <strong id={`status-${c.certificateId}`} tabIndex={-1} className={c.status === 'VALID' ? 'state status-ok' : 'state status-bad'}>
                         <StatusMark mark={c.status === 'VALID' ? 'done' : c.status === 'CANCELLED' ? 'blocked' : 'warn'} />
                         {c.status === 'VALID' ? 'Valid' : c.status === 'CANCELLED' ? 'Cancelled' : 'Replaced'}
                       </strong>
                     ),
                   },
-                  { header: 'Delivery', cell: (c) => DELIVERY[c.delivery] ?? c.delivery },
+                  { header: 'Delivery', cell: (c) => deliveryText(c) },
                   ...(canCancel
                     ? [
                         {
                           header: 'Action',
                           cell: (c: CertificateView) =>
                             c.status === 'VALID' ? (
-                              <button type="button" className="button" onClick={() => setCancelling(c)}>
-                                Cancel<span className="visually-hidden"> {c.certificateNumber}</span>
-                              </button>
+                              <div className="actions">
+                                {c.delivery === 'FAILED' && (
+                                  <button type="button" className="button" onClick={() => resend(c)}>
+                                    Resend<span className="visually-hidden"> {c.certificateNumber}</span>
+                                  </button>
+                                )}
+                                <button type="button" className="button" onClick={() => setCancelling(c)}>
+                                  Cancel<span className="visually-hidden"> {c.certificateNumber}</span>
+                                </button>
+                              </div>
                             ) : (
                               '—'
                             ),
@@ -143,9 +213,20 @@ export function Certificates({ batchId, eligible, canCancel }: { batchId: string
           }
         </Loaded>
       )}
-      <button type="button" className="button" onClick={request.reload}>
-        Refresh certificates
-      </button>
+      <div className="actions">
+        <button type="button" className="button" onClick={reloadAll}>
+          Refresh certificates
+        </button>
+        {request.data && request.data.length > 0 && (
+          <button
+            type="button"
+            className="button"
+            onClick={() => downloadText(certificatesCsv(request.data!), `certificates-${batchId.slice(0, 8)}.csv`, 'text/csv;charset=utf-8')}
+          >
+            Download list (CSV)
+          </button>
+        )}
+      </div>
     </section>
   );
 }

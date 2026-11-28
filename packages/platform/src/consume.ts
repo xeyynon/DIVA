@@ -116,7 +116,7 @@ export function consume({
       }
       await redis.xack(stream, group, id);
     } catch (err) {
-      logger.warn('event not processed, will retry', { stream, id, error: (err as Error).message });
+      logger.warn('event not processed, will retry', { stream, id, error: err });
     }
   }
 
@@ -190,7 +190,7 @@ export function consume({
       } catch (err) {
         if (stopped) break;
         if ((err as Error).message.includes('NOGROUP')) ready = false;
-        logger.warn('consumer loop failed, will retry', { error: (err as Error).message });
+        logger.warn('consumer loop failed, will retry', { error: err });
         await new Promise((resolve) => setTimeout(resolve, 1000));
       }
     }
