@@ -41,7 +41,10 @@ function CancelForm({ certificate, onDone, onKeep }: { certificate: CertificateV
         rows={2}
         autoFocus
         value={reason}
-        onChange={(e) => setReason(e.target.value)}
+        onChange={(e) => {
+          setReason(e.target.value);
+          setError(undefined);
+        }}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? 'cancel-error' : undefined}
       />
