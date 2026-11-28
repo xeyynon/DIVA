@@ -76,8 +76,11 @@ export type AuditEntry = { at: string; actorId: string; action: string; stage: s
 // GET  /certificates/:number/pdf?t=<downloadToken>   no login, but 404 unless t matches that certificate's token.
 //        The token is random (>= 128 bits), created at issue time, compared in constant time, and sent only inside the
 //        candidate's WhatsApp/SMS link, so walking certificate numbers yields nothing. The PDF carries a QR to the verify page.
-//        Link in the message: `${PUBLIC_WEB_URL}/api/issuance/certificates/<number>/pdf?t=<token>`
 //        QR target:           `${PUBLIC_WEB_URL}/verify/<number>`      (env PUBLIC_WEB_URL, default http://localhost:5173)
+// GET  /certificates/:number/view?t=<downloadToken>  no login, same token rule and 404 as the PDF -> CertificatePublicView.
+//        This feeds the candidate's own certificate page in the web app (download, add to LinkedIn, share).
+//        Link in the WhatsApp/SMS message (changed 11:45): `${PUBLIC_WEB_URL}/certificate/<number>?t=<token>`
+//        The web app calls it through the proxy: /api/issuance/certificates/<number>/view?t=<token>
 // POST /certificates/:certificateId/cancel   STATE_OFFICER { reason }            -> CertificateView
 // POST /certificates/:certificateId/replace  STATE_OFFICER { fullName?, reason } -> CertificateView (the new one)
 // GET  /.well-known/jwks.json     public: the Ed25519 public key (verification also gets it via env, so it never depends on issuance being up)
@@ -93,6 +96,21 @@ export type CertificateView = {
   delivery: 'PENDING' | 'DELIVERED_WHATSAPP' | 'DELIVERED_SMS' | 'FAILED';
   issuedAt: string;
   replacedBy?: string;
+  /** Only in answers to a STATE_OFFICER: the candidate's page link, token included, so the office can re-send or show it. */
+  candidateUrl?: string;
+};
+/** What the holder sees on their own page. Full name is allowed here because the private token proves it is their link. */
+export type CertificatePublicView = {
+  certificateNumber: string;
+  holderName: string;
+  courseName: string;
+  issuerName: string; // env ISSUER_NAME, default 'DIVA Skills Programme (sample issuer)'
+  issuedAt: string;
+  status: CertificateStatus;
+  replacedBy?: string;
+  verifyUrl: string; // `${PUBLIC_WEB_URL}/verify/<number>`
+  pdfUrl: string; // `${PUBLIC_WEB_URL}/api/issuance/certificates/<number>/pdf?t=<token>`
+  qrDataUrl: string; // PNG data URL of a QR code that encodes verifyUrl
 };
 
 // ---------- verification :4004 (must keep working when every other service is down) ----------
