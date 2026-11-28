@@ -21,6 +21,8 @@ Events between services are documented separately in [EVENTS.md](EVENTS.md).
 
 ### Base URLs (local)
 
+These are the ports each service listens on when you run it directly in development. **The full Docker Compose stack is planned to expose only the web app (`5173`) and verification (`4004`) to your machine.** On that stack, the verification examples work as written; the examples for ports 4000–4003 and 4090 need the services run directly. How to reach them through the full stack is **to be confirmed**.
+
 | Service | URL | Who calls it |
 |---|---|---|
 | identity | `http://localhost:4000` | web app |
@@ -185,7 +187,7 @@ When the bucket is empty, the answer is `429 RATE_LIMITED` with a `Retry-After` 
 
 ```
 HTTP/1.1 429 Too Many Requests
-Retry-After: 3
+Retry-After: 1
 
 { "error": { "code": "RATE_LIMITED", "message": "..." } }
 ```
@@ -311,6 +313,22 @@ def is_valid_diva_signature(raw_body: bytes, timestamp: str, signature: str, sec
 
 These serve the web app. Unless the **Role** column says `none`, send `Authorization: Bearer <token>` (`$TOKEN` in the examples). **signed in** means the contract names no particular role for that endpoint. Officers see only their own district and their own stage.
 
+To set the variables the examples use (bash; run identity and batch first):
+
+```bash
+# Sign in. Upload and submit need a centre user; decisions need an officer.
+TOKEN=$(curl -s -X POST http://localhost:4000/auth/login \
+  -H 'content-type: application/json' \
+  -d '{"username":"centre.north","password":"test-demo"}' \
+  | node -pe "JSON.parse(require('fs').readFileSync(0,'utf8')).token")
+
+# Pick ids from these two lists and paste them in.
+curl -s http://localhost:4001/courses -H "Authorization: Bearer $TOKEN"
+COURSE_ID=paste-a-courseId-here
+curl -s "http://localhost:4001/batches?mine=1" -H "Authorization: Bearer $TOKEN"
+BATCH_ID=paste-a-batchId-here
+```
+
 ### 6.1 identity :4000
 
 | Method | Path | Role | Body | Returns |
@@ -348,12 +366,17 @@ curl -s -X POST http://localhost:4001/batches \
 | Encoding | UTF-8 only; other files are refused |
 | Numbers (`attendance_pct`, `marks`) | at most 2 decimals, no `%` sign |
 | Pass marks | both minimums are inclusive: exactly the minimum passes |
-| `phone` | `+` followed by 8–15 digits |
-| `candidate_id` | at most 64 characters; compared case-sensitively |
-| `full_name` | at most 120 characters |
-| Text | no control characters; ids are trimmed |
+| `attendance_pct` | 0 to 100 |
+| `marks` | 0 or more |
+| `phone` | `+` followed by 8–15 digits, the first not `0`; no spaces |
+| `candidate_id` | required, at most 64 characters, unique in the sheet (compared case-sensitively) |
+| `full_name` | required, at most 120 characters |
+| Text | no control characters; spaces around every value are trimmed |
 | Blank rows | skipped, but still counted in row numbers |
-| Broken quoting | reported against that row only |
+| Empty sheet | a sheet with no candidate rows is refused |
+| Broken quoting | only that row is reported, because the rest of the file cannot be read reliably |
+
+Sample sheets: [75 valid rows](../services/batch/seed/batch-75-valid.csv) and [a sheet with invalid rows](../services/batch/seed/batch-invalid-rows.csv).
 
 A bad sheet is rejected as a whole, with one entry per problem. `row` is the 1-based row in the sheet; the header is row 1.
 

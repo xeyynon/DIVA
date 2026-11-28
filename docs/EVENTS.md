@@ -22,16 +22,18 @@ flowchart LR
 | `diva.events.workflow` | workflow | batch, issuance |
 | `diva.events.issuance` | issuance | verification |
 
-identity, verification and the simulators publish no events. Every consumer group receives **every** event on its stream. Each service registers handlers only for the types it needs.
+identity, verification and the simulators publish no events. Every consumer group receives **every** event on its stream. Each service registers handlers only for the types it needs; any other type is acknowledged and ignored. A consumer group starts from the beginning of its stream, so events published before a service first started are processed too.
 
 ## 2. Delivery guarantees
 
-Delivery is **at least once**: after a crash or a restart, an event can arrive again. Every service follows four rules (from the top of `events.ts`) so that each event still has exactly one effect:
+Delivery is **at least once**: after a crash or a restart, an event can arrive again. Every service follows four rules (from the top of `events.ts`) so that each event still has exactly one effect. The shared library [`packages/platform`](../packages/platform/src) provides the outbox, the relay, the inbox and the retries (rules 1, 2 and 4); the version guard (rule 3) is up to each service's handlers.
 
 1. **Outbox, never direct publish.** A producer writes the event into its own `outbox` table in the same database transaction as the state change. A relay process copies outbox rows to the Redis Stream. If the service crashes before commit, neither the change nor the event exists; if it crashes after commit, the relay publishes the event when it comes back.
 2. **Inbox dedupe.** A consumer inserts `(consumer, event_id)` into its own `inbox` table in the same transaction as its state change. `UNIQUE(consumer, event_id)` turns a repeat delivery into a no-op.
 3. **Version guard.** Each event carries `aggregate_version`, a sequence number per batch or per certificate set by the producer. A consumer applies an event to a row only if its version is greater than the version already stored for that aggregate, then stores the new version. An old event arriving late changes nothing.
-4. **Retry until ready.** If a handler throws, or an event it depends on has not arrived yet, the transaction rolls back and the event stays unacknowledged. The consumer picks it up again later (including events left pending by a crashed consumer). Events on **different** streams have no ordering between them: `BatchApproved` (workflow stream) can arrive before the `BatchSubmitted` (batch stream) it approves.
+4. **Retry until ready.** If a handler throws, or an event it depends on has not arrived yet, the transaction rolls back and the event stays unacknowledged. The consumer tries it again about every 2 seconds, with no attempt limit. Events left unacknowledged by a crashed consumer are taken over by another once they have been idle for 30 seconds. Events on **different** streams have no ordering between them: `BatchApproved` (workflow stream) can arrive before the `BatchSubmitted` (batch stream) it approves.
+
+**Events that can never be valid** (not JSON, a broken envelope, or a payload that fails its schema for a type the service handles) are not retried and not dropped: the consumer copies them to the dead-letter stream `diva.events.dead` with the reason, logs an error and acknowledges the original.
 
 Retry *work* that talks to the outside world (WhatsApp/SMS delivery, partner webhooks) runs on BullMQ queues, not on the streams: `diva.delivery` (issuance) and `diva.partner-webhooks` (verification).
 
@@ -45,10 +47,10 @@ Every event has the same envelope. The `payload` is one of the schemas below, pi
 | `type` | string | One of the event names below. |
 | `aggregate_id` | string | The `batchId` or `certificateId` the event is about. |
 | `aggregate_version` | positive integer | Sequence number per aggregate, set by the producer. |
-| `occurred_at` | ISO 8601 date-time | When the producer committed the change. |
+| `occurred_at` | ISO 8601 date-time | When the producer wrote the event to its outbox (database time). |
 | `correlation_id` | string | Carried from the HTTP request that started the chain (`x-correlation-id`), so one request can be followed through every service's logs. |
 | `producer` | `identity` · `batch` · `workflow` · `issuance` · `verification` · `simulators` | The service that wrote it. |
-| `payload` | object | The event's fields. Producers validate it before writing to the outbox; consumers validate it on read. |
+| `payload` | object | The event's fields. Producers validate it before writing to the outbox; consumers validate it on read, for the types they handle. |
 
 ## 4. Events
 

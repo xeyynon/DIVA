@@ -157,7 +157,7 @@ The full list of events, their fields and the delivery guarantees is in [docs/EV
 
 **Stack:** React + Vite · Node + Express + TypeScript · PostgreSQL · Drizzle ORM · Redis (Streams + BullMQ) · Vitest + Supertest.
 
-**Ports:** web 5173 · identity 4000 · batch 4001 · workflow 4002 · issuance 4003 · verification 4004 · simulators 4090 · Postgres 5432 · Redis 6379.
+**Service ports:** web 5173 · identity 4000 · batch 4001 · workflow 4002 · issuance 4003 · verification 4004 · simulators 4090 · Postgres 5432 · Redis 6379. The full Docker Compose stack is planned to expose only the web app (5173) and verification (4004) to your machine.
 
 **Demo credentials:** added here when the seed data is merged. All sample people, phone numbers and keys in this repo are fake.
 
