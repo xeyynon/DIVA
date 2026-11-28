@@ -1,9 +1,11 @@
 // Batch and workflow together, with their real relays and consumers on a real Redis Stream.
-// Skipped unless DIVA_INTEGRATION=1. Stop any dev copy of these two services first: it uses the same
-// database and Redis index, and would take events away from this test.
+// Skipped unless DIVA_INTEGRATION=1. Runs of this test take turns (a database lock), so two test runs
+// can't take each other's events. A dev copy of these two services takes no lock: stop it first if it
+// uses the same database and Redis index.
 import { randomUUID } from 'node:crypto';
 import { EVENT_SCHEMAS, STREAMS, type BatchView, type Envelope, type QueueItem } from '@diva/contracts';
 import { consume, createDb, getRedis, startRelay, type EventHandlers } from '@diva/platform';
+import type { PoolClient } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createBatchApp } from '../../batch/src/app';
@@ -20,7 +22,9 @@ async function until<T>(what: string, check: () => Promise<T | undefined | false
   for (;;) {
     const value = await check();
     if (value) return value;
-    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    if (Date.now() > end) {
+      throw new Error(`timed out waiting for ${what}. Is another batch or workflow process using this database?`);
+    }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
@@ -33,6 +37,8 @@ describe.skipIf(!integration)('batch and workflow across the Redis stream', () =
   let workflow: ReturnType<typeof createDb>;
   let batchApp: ReturnType<typeof createBatchApp>;
   let workflowApp: ReturnType<typeof createWorkflowApp>;
+  /** Holds this run's turn: the lock lasts as long as the connection. */
+  let turn: PoolClient | undefined;
 
   const recording = (service: string, handlers: EventHandlers): EventHandlers =>
     Object.fromEntries(
@@ -55,6 +61,9 @@ describe.skipIf(!integration)('batch and workflow across the Redis stream', () =
     await migrateWorkflow(workflow);
     batchApp = createBatchApp(batch.db);
     workflowApp = createWorkflowApp(workflow.db);
+    turn = await batch.pool.connect();
+    // Waits here while another run of this test is using the database.
+    await turn.query("SELECT pg_advisory_lock(hashtext('diva.test.stream'))");
     const quick = { retryMs: 200, blockMs: 100 };
     stoppers.push(
       startRelay({ db: batch.db, service: 'batch', pollMs: 20 }),
@@ -62,10 +71,12 @@ describe.skipIf(!integration)('batch and workflow across the Redis stream', () =
       consume({ db: batch.db, service: 'batch', handlers: recording('batch', workflowHandlers), ...quick }),
       consume({ db: workflow.db, service: 'workflow', handlers: recording('workflow', batchHandlers), ...quick }),
     );
-  });
+  }, 120_000);
 
   afterAll(async () => {
     await Promise.all(stoppers.map((s) => s.stop()));
+    // Only now, with relays and consumers stopped, may the next run start.
+    turn?.release(true);
     await batch?.pool.end();
     await workflow?.pool.end();
     await getRedis().quit();
