@@ -141,7 +141,7 @@ Final approval by the state office. **Issuance acts on this event only.**
 | `batchId` | string | |
 | `ruleVersionId` | string | the rule version the candidate was judged eligible under |
 | `issuedAt` | ISO 8601 date-time | |
-| `credentialJws` | string | compact JWS signed with EdDSA (Ed25519). Its payload is the fields above, minus `credentialJws` itself. |
+| `credentialJws` | string | compact JWS signed with EdDSA (Ed25519). Its payload is the nine fields above it: not `credentialJws` itself, and not `replaces`. |
 | `replaces` | string, optional | the `certificateNumber` this one replaces (corrections) |
 
 #### `CertificateDelivered`

@@ -343,6 +343,18 @@ curl -s -X POST http://localhost:4001/batches \
   -F file=@batch.csv
 ```
 
+| Rule | Detail |
+|---|---|
+| Encoding | UTF-8 only; other files are refused |
+| Numbers (`attendance_pct`, `marks`) | at most 2 decimals, no `%` sign |
+| Pass marks | both minimums are inclusive: exactly the minimum passes |
+| `phone` | `+` followed by 8–15 digits |
+| `candidate_id` | at most 64 characters; compared case-sensitively |
+| `full_name` | at most 120 characters |
+| Text | no control characters; ids are trimmed |
+| Blank rows | skipped, but still counted in row numbers |
+| Broken quoting | reported against that row only |
+
 A bad sheet is rejected as a whole, with one entry per problem. `row` is the 1-based row in the sheet; the header is row 1.
 
 ```json
@@ -381,9 +393,12 @@ BatchView   = {
 | GET | `/batches/:batchId/history` | signed in | | `AuditEntry[]` |
 | POST | `/delegations` | DISTRICT_OFFICER | `{ toOfficerId, validTo }` | planned (P1) |
 
-- `action` is `approve`, `reject` or `return`. `reason` (at least 3 characters) is required for `reject` and `return`.
+- `action` is `approve`, `reject` or `return`. `reason` is required for `reject` and `return`: at least 3 characters, not counting surrounding spaces.
 - A batch needs **two different district officers** to approve before it moves to the state office.
-- `409 CONFLICT` if this officer already voted on the batch, or the batch is no longer at this stage. Two officers approving at the same moment still move the batch forward exactly once.
+- **One** officer's `return` or `reject` closes the stage at once. An approval cannot be changed on the same submission.
+- A `RETURNED` batch can be fixed and resubmitted. `REJECTED` is final.
+- `403 FORBIDDEN` means you may never do this: wrong role, wrong district, or the state office acting before district approval.
+- `409 CONFLICT` means the batch moved on: the stage has already passed or closed (a late third officer gets this), or you already voted. Two officers approving at the same moment still move the batch forward exactly once.
 
 ```bash
 curl -s -X POST "http://localhost:4002/batches/$BATCH_ID/decision" \
