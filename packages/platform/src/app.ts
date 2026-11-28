@@ -16,6 +16,8 @@ declare global {
     interface Request {
       /** From x-correlation-id, or generated. Pass it to writeEvent. */
       correlationId: string;
+      /** The bytes of a JSON body exactly as received, e.g. to check a webhook signature. */
+      rawBody?: Buffer;
     }
   }
 }
@@ -89,7 +91,14 @@ export function createApp(service: ServiceName): express.Express {
       next();
     });
   });
-  app.use(express.json({ limit: '1mb' }));
+  app.use(
+    express.json({
+      limit: '1mb',
+      verify: (req, _res, body) => {
+        (req as express.Request).rawBody = body;
+      },
+    }),
+  );
   // The body parser reads the stream in callbacks, which can drop the async context: restore it.
   app.use((req, _res, next) => correlation.run({ correlationId: req.correlationId }, () => next()));
 
