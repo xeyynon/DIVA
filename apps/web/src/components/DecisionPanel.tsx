@@ -54,7 +54,10 @@ export function DecisionPanel({ batchId, onDecided, onConflict }: Props) {
         id="reason"
         rows={3}
         value={reason}
-        onChange={(e) => setReason(e.target.value)}
+        onChange={(e) => {
+          setReason(e.target.value);
+          setError(undefined);
+        }}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? 'decision-error' : undefined}
       />
