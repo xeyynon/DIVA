@@ -29,11 +29,11 @@ describe.skipIf(!enabled)('issuance against real Postgres and Redis', () => {
     jwkJson = await testIssuerJwk();
     issuer = await loadIssuerKey(jwkJson);
     consumer = start();
-  });
+  }, 300_000); // may wait for another session's test run
 
   afterAll(async () => {
     await consumer?.stop();
-    await opened?.pool.end();
+    await opened?.close();
     await getRedis().quit();
   });
 
@@ -263,7 +263,11 @@ describe.skipIf(!enabled)('issuance against real Postgres and Redis', () => {
       } finally {
         await relay.stop();
       }
-      expect(await getRedis().xlen(STREAMS.issuance)).toBe((await db.select().from(outbox)).length);
+      // At-least-once: every outbox event is on the stream (consumers drop a repeat through their inbox).
+      const onStream = new Set(
+        (await getRedis().xrange(STREAMS.issuance, '-', '+')).map(([, fields]) => JSON.parse(fields[1]!).event_id),
+      );
+      for (const row of await db.select().from(outbox)) expect(onStream).toContain(row.eventId);
     });
   });
 });
