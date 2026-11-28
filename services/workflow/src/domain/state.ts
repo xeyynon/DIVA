@@ -38,6 +38,9 @@ const OPEN_STAGE: Partial<Record<BatchStatus, StageName>> = {
   DISTRICT_APPROVED: 'STATE',
 };
 
+/** The stage waiting for votes, or undefined when the batch takes none. */
+export const openStage = (status: BatchStatus): StageName | undefined => OPEN_STAGE[status];
+
 const deny = (code: 'FORBIDDEN' | 'CONFLICT' | 'VALIDATION_FAILED', message: string): Decision => ({
   ok: false,
   code,
@@ -52,7 +55,7 @@ export function decide(batch: BatchState, actor: Actor, body: z.infer<typeof Dec
     return deny('FORBIDDEN', 'this batch belongs to another district');
   }
 
-  const open = OPEN_STAGE[batch.status];
+  const open = openStage(batch.status);
   if (open !== stage) {
     // The state office is early while the district stage is open. Everything else is too late.
     return stage === 'STATE' && open === 'DISTRICT'

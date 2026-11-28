@@ -1,4 +1,4 @@
-// @diva/platform: the names listed in the board (MD/sessions/README.md §4), plus their types.
+// @diva/platform: what every service builds on (database, outbox/inbox events, HTTP app, auth, logs).
 import './env';
 
 export { createApp } from './app';

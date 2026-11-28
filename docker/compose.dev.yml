@@ -1,0 +1,9 @@
+# Local development: publishes Postgres and Redis on this machine only (npm run dev:infra).
+# The full stack (docker-compose.yml alone) keeps both on the compose network.
+services:
+  postgres:
+    ports:
+      - '127.0.0.1:5432:5432'
+  redis:
+    ports:
+      - '127.0.0.1:6379:6379'
