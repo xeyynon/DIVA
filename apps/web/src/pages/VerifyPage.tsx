@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { api } from '../api';
+import { NumberForm } from '../components/NumberForm';
 import { Page } from '../components/Page';
 import { VerifyResultView } from '../components/VerifyResultView';
 import { useRequest } from '../useRequest';
@@ -30,52 +30,13 @@ function Result({ number }: { number: string }) {
   );
 }
 
-function NumberForm({ current }: { current?: string }) {
-  const navigate = useNavigate();
-  const [value, setValue] = useState('');
-  const [missing, setMissing] = useState(false);
-
-  function check(event: FormEvent) {
-    event.preventDefault();
-    const number = value.trim().toUpperCase();
-    setMissing(!number);
-    if (number && number !== current) navigate(`/verify/${encodeURIComponent(number)}`);
-  }
-
-  return (
-    <form className="card" onSubmit={check} noValidate>
-      <label htmlFor="certificate-number">{current ? 'Check another certificate number' : 'Certificate number'}</label>
-      <input
-        id="certificate-number"
-        autoCapitalize="characters"
-        autoCorrect="off"
-        spellCheck={false}
-        enterKeyHint="search"
-        placeholder="DIVA-2026-000123"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        aria-invalid={missing || undefined}
-        aria-describedby={missing ? 'number-error' : undefined}
-      />
-      {missing && (
-        <p id="number-error" className="form-error" role="alert">
-          Enter the number printed on the certificate.
-        </p>
-      )}
-      <button type="submit" className={current ? 'button' : 'button button-primary'}>
-        Check certificate
-      </button>
-    </form>
-  );
-}
-
 export function VerifyPage() {
   const { number } = useParams();
   return (
     // Keyed by number: a new number starts a fresh page and moves focus to its heading.
     <Page key={number ?? ''} title="Certificate check" narrow>
       {number && <Result number={number} />}
-      <NumberForm current={number} />
+      <NumberForm current={number} label={number ? 'Check another certificate number' : 'Certificate number'} primary={!number} />
     </Page>
   );
 }

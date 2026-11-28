@@ -1,6 +1,7 @@
 import type { Role } from '@diva/contracts';
 import type { ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage, RolePlaceholder } from './pages/Placeholders';
 import { VerifyPage } from './pages/VerifyPage';
@@ -17,7 +18,7 @@ function ForRole({ role, children }: { role: Role; children: ReactNode }) {
 
 function Start() {
   const { session } = useSession();
-  return <Navigate to={session ? ROLE_HOME[session.user.role].path : '/login'} replace />;
+  return session ? <Navigate to={ROLE_HOME[session.user.role].path} replace /> : <HomePage />;
 }
 
 export function App() {
